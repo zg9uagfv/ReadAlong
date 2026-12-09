@@ -16,3 +16,6 @@ xcuserdata/
 
 # Local multi-agent relay state
 .orca-relay/
+
+# Bundled Core ML model (558 MB, kept out of git per owner decision 2026-12-09)
+ReadAlong/Models/

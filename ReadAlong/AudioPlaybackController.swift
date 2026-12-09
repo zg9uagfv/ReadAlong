@@ -30,9 +30,6 @@ final class AudioPlaybackController: ObservableObject {
     private var systemTranscriptionTask: Task<Void, Never>?
     private var transcriptionRequestID = UUID()
     private var timedWords: [TimedWord] = []
-    private var whisperWords: [TimedWord] = []
-    private var whisperText = ""
-    private var hasWhisperWordAlignment = true
     private var isSeeking = false
     @Published private var loopRange: ClosedRange<Double>?
 
@@ -107,28 +104,6 @@ final class AudioPlaybackController: ObservableObject {
         transcriptionText = timedWords.isEmpty ? EnglishTextFormatter.formatArticle(transcription.text) : alignedText(from: timedWords)
         transcriptionStatus = nil
         isTranscribing = false
-        updateCurrentWordIndex()
-    }
-
-    func appendWhisperChunk(_ transcription: WhisperTranscription, completed: Int, total: Int) {
-        let chunkText = transcription.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !chunkText.isEmpty {
-            whisperText += (whisperText.isEmpty ? "" : " ") + chunkText
-            if transcription.words.isEmpty { hasWhisperWordAlignment = false }
-        }
-        whisperWords.append(contentsOf: transcription.words.map {
-            TimedWord(text: $0.text, startTime: $0.start, duration: max(0.01, $0.end - $0.start))
-        })
-        timedWords = hasWhisperWordAlignment ? normalizedTimedWords(whisperWords) : []
-        transcriptionText = timedWords.isEmpty
-            ? EnglishTextFormatter.formatArticle(whisperText)
-            : alignedText(from: timedWords)
-        if !transcriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            canReadWhileTranscribing = true
-        }
-        transcriptionStatus = canReadWhileTranscribing
-            ? "已转写 \(completed)/\(total) 段 · 后台继续识别"
-            : "已转写 \(completed)/\(total) 段，继续处理中…"
         updateCurrentWordIndex()
     }
 
@@ -433,9 +408,6 @@ final class AudioPlaybackController: ObservableObject {
         scopedURL = nil
         transcriptionTask = nil
         timedWords = []
-        whisperWords = []
-        whisperText = ""
-        hasWhisperWordAlignment = true
         isPlaying = false
         isTranscribing = false
         canReadWhileTranscribing = false

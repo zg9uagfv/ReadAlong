@@ -1410,7 +1410,7 @@ struct ContentView: View {
             }
         }
         let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        return message.isEmpty ? "本地 Whisper 未返回详细错误，请检查运行时路径和模型配置。" : message
+        return message.isEmpty ? "本地高精度转写未返回详细错误，请检查内置模型资源。" : message
     }
 }
 

@@ -18,7 +18,8 @@
 		A1000000000000000000000A /* AudioPlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* AudioPlaybackController.swift */; };
 		A1000000000000000000000B /* LocalWhisperService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* LocalWhisperService.swift */; };
 		A1000000000000000000000C /* ElevenLabsSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* ElevenLabsSpeech.swift */; };
-		A1000000000000000000000D /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000001 /* WhisperKit */; };
+		A1000000000000000000000D /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000001 /* FluidAudio */; };
+		A1000000000000000000000E /* Models in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* Models */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,13 +36,14 @@
 		A2000000000000000000000B /* AudioPlaybackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPlaybackController.swift; sourceTree = "<group>"; };
 		A2000000000000000000000C /* LocalWhisperService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalWhisperService.swift; sourceTree = "<group>"; };
 		A2000000000000000000000D /* ElevenLabsSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsSpeech.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A1000000000000000000000D /* WhisperKit in Frameworks */,);
+			files = (A1000000000000000000000D /* FluidAudio in Frameworks */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -70,6 +72,7 @@
 				A2000000000000000000000B /* AudioPlaybackController.swift */,
 				A2000000000000000000000C /* LocalWhisperService.swift */,
 				A2000000000000000000000D /* ElevenLabsSpeech.swift */,
+				A2000000000000000000000E /* Models */,
 			);
 			path = ReadAlong;
 			sourceTree = "<group>";
@@ -94,7 +97,7 @@
 			buildRules = ();
 			dependencies = ();
 			name = ReadAlong;
-			packageProductDependencies = (A90000000000000000000001 /* WhisperKit */,);
+			packageProductDependencies = (A90000000000000000000001 /* FluidAudio */,);
 			productName = ReadAlong;
 			productReference = A20000000000000000000005 /* ReadAlong.app */;
 			productType = "com.apple.product-type.application";
@@ -119,7 +122,7 @@
 			productRefGroup = A40000000000000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			packageReferences = (A90000000000000000000002 /* XCRemoteSwiftPackageReference \"argmax-oss-swift\" */,);
+			packageReferences = (A90000000000000000000002 /* XCRemoteSwiftPackageReference \"FluidAudio\" */,);
 			targets = (A50000000000000000000001 /* ReadAlong */);
 		};
 /* End PBXProject section */
@@ -130,6 +133,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000004 /* Assets.xcassets in Resources */,
+				A1000000000000000000000E /* Models in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -216,18 +220,18 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A90000000000000000000002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
+		A90000000000000000000002 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift";
-			requirement = { kind = upToNextMajorVersion; minimumVersion = 1.0.0; };
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = { kind = revision; revision = 4f2da071b5c4d2fd948676163fb55a4a78e5de3c; };
 		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A90000000000000000000001 /* WhisperKit */ = {
+		A90000000000000000000001 /* FluidAudio */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A90000000000000000000002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
-			productName = WhisperKit;
+			package = A90000000000000000000002 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

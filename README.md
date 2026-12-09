@@ -23,15 +23,14 @@
 - 编辑与点词查询合并为同一文章区域；“进入阅读”后可直接点击任意单词
 - 主窗口提供偏好设置入口，集中管理 TTS、儿童模式、字体与字号；TTS 默认使用系统语音，也可选 ElevenLabs 或 Deepgram
 - 中文翻译使用苹果本地翻译功能，不会将文章发送至第三方服务
-- macOS 可调用本地 MLX Whisper 高精度转写，并将结果用于逐词高亮与进度同步
-- 本地 Whisper 每次转写只启动一个进程、一次加载模型，并逐段显示识别结果
+- macOS 可调用本地 Cohere Transcribe 2.0 Nano（Core ML / ANE）高精度转写，并将原生词级时间戳用于逐词高亮与进度同步
 
 > 点词查询使用在线词典与翻译服务，需要设备联网；查询结果会在本次运行期间缓存。
 
 ## 环境要求
 
 - Xcode 16.2 或更高版本
-- macOS 15+（Apple Silicon）或 iPadOS 18+ 真机（本地 MLX Whisper 仅适用于 Apple Silicon；iOS 模拟器不支持 MLX）
+- macOS 15+（Apple Silicon）或 iPadOS 18+ 真机（本地高精度转写仅适用于 Apple Silicon macOS）
 - 音频转写首次使用时需要授予“语音识别”权限
 
 ## 编译与运行
@@ -89,7 +88,7 @@ scripts/package-make.sh install   # 生成后安装到 /Applications（需要管
 
 ## 本地高精度转写
 
-macOS 使用 WhisperKit 在应用内完成本地高精度转写。首次使用会自动下载模型，不需要安装 Python、配置运行时路径或下载对齐数据。若本地转写失败，ReadAlong 会自动改用系统语音识别；系统结果可能没有精确的逐词同步。
+macOS 使用 FluidAudio + Cohere Transcribe 2.0 Nano（Core ML / Apple Neural Engine）在应用内完成本地高精度转写。Core ML 模型（约 558 MB）随 macOS 应用直接打包在 `.app/Contents/Resources/Models/cohere-transcribe-2.0-nano-coreml`，开箱即用且完全离线，不需要首次下载、安装 Python、配置运行时路径或额外对齐模型。若本地转写失败，ReadAlong 会自动改用系统语音识别；系统结果可能没有精确的逐词同步。
 
 iPad 使用系统语音识别。
 

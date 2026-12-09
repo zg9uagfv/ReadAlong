@@ -21,8 +21,8 @@ struct ContentView: View {
     @State private var localWhisperRequestID = UUID()
     @AppStorage("childModeEnabled") private var childMode = false
     @AppStorage("childWordPause") private var wordPause = 0.5
-    @State private var fontSize = 18.0
-    @State private var fontStyle = DisplayFontStyle.system
+    @State private var fontSize = 22.0
+    @State private var fontStyle = DisplayFontStyle.serif
     @State private var highlightedTokens: Set<String> = []
     @State private var selectedVoiceIdentifier = ""
     @State private var isImporting = false
@@ -30,7 +30,6 @@ struct ContentView: View {
     @State private var isEditingText = true
     @State private var audioTranscriptText = ""
     @State private var selectedWord: WordSelection?
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var isScrubbingReadingProgress = false
     @State private var pendingReadingWordIndex = 0.0
     @State private var usesTTSForAudio = false
@@ -38,6 +37,11 @@ struct ContentView: View {
     @State private var audioPlaybackRateInput = "1.0"
     @State private var recentArticles: [RecentArticle] = []
     @State private var isShowingLibrary = false
+    @State private var isShowingQuickSettings = false
+    @State private var isShowingPreferences = false
+    @State private var isShowingSpeedPopover = false
+    @State private var isHoveringTopBar = false
+    @State private var hoveredSentenceIndex: Int?
     @State private var loopStart: Double?
     @State private var loopHint: String?
     /// Terminal transcription copy already shown and dismissed. The model status
@@ -51,178 +55,183 @@ struct ContentView: View {
     @State private var translationTask: Task<Void, Never>?
     @State private var appleTranslationPassages: [String] = []
     @State private var appleTranslationRequestID = UUID()
-    @AppStorage("readalongTheme") private var themeMode = ReaderThemeMode.classic.rawValue
+    @AppStorage("readalongTheme") private var themeMode = ReaderThemeMode.warm.rawValue
     @FocusState private var isAudioPlaybackRateFocused: Bool
+
+    private var palette: ReaderThemePalette {
+        ReaderThemePalette.palette(for: themeMode)
+    }
+
+    private var isActivelyPlaying: Bool {
+        (usesOriginalAudio && audio.isPlaying) || (speech.isSpeaking && !speech.isPaused)
+    }
+
+    private var documentTitle: String {
+        if audio.hasAudio {
+            let fileName = audio.fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !fileName.isEmpty {
+                return (fileName as NSString).deletingPathExtension
+            }
+        }
+        let firstLine = text
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first(where: { !$0.isEmpty }) ?? ""
+        if firstLine.isEmpty { return "ReadAlong" }
+        let words = firstLine.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ")
+        return words.trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;:"))
+    }
 
     private var wordCount: Int {
         readingSentences.last.map { $0.wordOffset + $0.tokens.count } ?? 0
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            PreferencesView(
-                localWhisperConfiguration: localWhisperConfiguration,
-                elevenLabsSpeechConfiguration: elevenLabsSpeechConfiguration,
-                accent: $accent,
-                selectedVoiceIdentifier: $selectedVoiceIdentifier,
-                speed: $speed,
-                childMode: $childMode,
-                wordPause: $wordPause,
-                fontStyle: $fontStyle,
-                fontSize: $fontSize,
-                themeMode: $themeMode
-            )
-            .navigationSplitViewColumnWidth(245)
-        } detail: {
-            NavigationStack {
-                ZStack {
-                    ReaderCanvasBackground(themeMode: themeMode).ignoresSafeArea()
-                    VStack(spacing: audio.isTranscribing ? 10 : 20) {
-                        header
-                        if !audio.isTranscribing {
-                            readingOverview
-                        }
-                        if isEditingText {
-                            editor
-                        } else {
-                            readingView
-                        }
-                    }
-                    .padding(audio.isTranscribing ? 16 : 24)
-                }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsPlaybackBar {
-                    playbackBar
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
-                        .background(ReaderCanvasBackground(themeMode: themeMode))
-                        .zIndex(1)
+        ZStack(alignment: .bottom) {
+            ReaderCanvasBackground(themeMode: themeMode)
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                topBar
+                if isEditingText {
+                    editor
+                } else {
+                    readingView
                 }
             }
-            .onChange(of: accent) { _ in
-                if !EnglishVoiceOption.available(for: accent).contains(where: { $0.identifier == selectedVoiceIdentifier }) {
-                    selectedVoiceIdentifier = ""
-                }
-                applyLiveSettings(debounced: false)
-            }
-            .onChange(of: selectedVoiceIdentifier) { _ in
-                applyLiveSettings(debounced: false)
-            }
-            .onChange(of: speed) { _ in
-                savedReadingSpeed = speed
-                applyLiveSettings(debounced: true)
-            }
-            .onChange(of: audioPlaybackRate) { value in
-                audio.setPlaybackRate(Float(value))
-                if !isAudioPlaybackRateFocused {
-                    audioPlaybackRateInput = String(format: "%.1f", value)
-                }
-            }
-            .onChange(of: wordPause) { _ in
-                applyLiveSettings(debounced: true)
-            }
-            .onChange(of: childMode) { _ in
-                if speech.isSpeaking && speech.isReadingArticle {
-                    seekTextReading(to: speech.currentSpokenWordIndex ?? 0)
-                }
-            }
-            .onChange(of: usesTTSForAudio) { _ in
-                commitAudioPlaybackRateInput()
-                isAudioPlaybackRateFocused = false
-                audio.pause()
-                speech.stop()
-                pendingReadingWordIndex = 0
-                isScrubbingReadingProgress = false
-                discardLoopSelection()
-            }
-            .onChange(of: audio.isTranscribing) { isTranscribing in
-                if isTranscribing { dismissedTranscriptionNotice = nil }
-            }
-            .onChange(of: themeMode) { mode in
-                ReaderTheme.setMode(mode)
-            }
-            .onChange(of: speech.isSpeaking) { isSpeaking in
-                // The system synthesizer clears its active word when the final
-                // utterance completes. Reset the slider's stored
-                // position too, so a finished article visibly returns home.
-                if !isSpeaking {
-                    isScrubbingReadingProgress = false
-                    pendingReadingWordIndex = 0
-                }
-            }
-            .onChange(of: audio.transcriptionText) { transcription in
-                guard !transcription.isEmpty else { return }
-                let formattedTranscript = EnglishTextFormatter.formatArticle(transcription)
-                audioTranscriptText = formattedTranscript
-                text = formattedTranscript
-                isEditingText = false
-            }
-            .onChange(of: text) { updatedText in
-                lastReadingArticleText = updatedText
-                saveRecentArticle(text: updatedText, position: lastReadingWordIndex)
-                updateReadingSentences(for: updatedText)
-                scheduleTranslation(for: updatedText)
-                guard isEditingText,
-                      audio.hasAudio,
-                      updatedText != audioTranscriptText else { return }
-                // The source text has diverged from the audio transcript. Keeping
-                // the old player here would make the play button use stale audio.
-                cancelAudioTranscription()
-                discardLoopSelection()
-                audio.unload()
-                speech.stop()
-            }
-            .onChange(of: showsChineseTranslation) { enabled in
-                if enabled { scheduleTranslation(for: text, immediately: true) }
-                else {
-                    translationTask?.cancel()
-                    isTranslating = false
-                    translationStatus = ""
-                    translationError = nil
-                }
-            }
-            .background {
-                appleTranslationRunner
-            }
-            .navigationTitle("英语伴读")
-            .fileImporter(
-                isPresented: $isImporting,
-                allowedContentTypes: [.item],
-                allowsMultipleSelection: false,
-                onCompletion: importFile
-            )
-            .onChange(of: speech.lastError) { newError in
-                if let newError { errorMessage = newError }
-            }
-            .onChange(of: activeSpokenWordIndex) { index in
-                if let index {
-                    lastReadingWordIndex = index
-                    saveRecentArticle(text: text, position: index)
-                }
-            }
-            .onAppear {
-                ReaderTheme.setMode(themeMode)
-                loadRecentArticles()
-                speed = savedReadingSpeed
-                guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      !lastReadingArticleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                text = lastReadingArticleText
-                pendingReadingWordIndex = Double(lastReadingWordIndex)
-                isEditingText = false
-            }
-            .alert("提示", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("好", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "未知错误")
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showsPlaybackBar && !isEditingText {
+                floatingPlaybackDock
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .navigationSplitViewStyle(.balanced)
-        .tint(ReaderTheme.primary)
-        .preferredColorScheme(.dark)
+        .onChange(of: accent) { _ in
+            if !EnglishVoiceOption.available(for: accent).contains(where: { $0.identifier == selectedVoiceIdentifier }) {
+                selectedVoiceIdentifier = ""
+            }
+            applyLiveSettings(debounced: false)
+        }
+        .onChange(of: selectedVoiceIdentifier) { _ in
+            applyLiveSettings(debounced: false)
+        }
+        .onChange(of: speed) { _ in
+            savedReadingSpeed = speed
+            applyLiveSettings(debounced: true)
+        }
+        .onChange(of: audioPlaybackRate) { value in
+            audio.setPlaybackRate(Float(value))
+            if !isAudioPlaybackRateFocused {
+                audioPlaybackRateInput = String(format: "%.1f", value)
+            }
+        }
+        .onChange(of: wordPause) { _ in
+            applyLiveSettings(debounced: true)
+        }
+        .onChange(of: childMode) { _ in
+            if speech.isSpeaking && speech.isReadingArticle {
+                seekTextReading(to: speech.currentSpokenWordIndex ?? 0)
+            }
+        }
+        .onChange(of: usesTTSForAudio) { _ in
+            commitAudioPlaybackRateInput()
+            isAudioPlaybackRateFocused = false
+            audio.pause()
+            speech.stop()
+            pendingReadingWordIndex = 0
+            isScrubbingReadingProgress = false
+            discardLoopSelection()
+        }
+        .onChange(of: audio.isTranscribing) { isTranscribing in
+            if isTranscribing { dismissedTranscriptionNotice = nil }
+        }
+        .onChange(of: themeMode) { mode in
+            ReaderTheme.setMode(mode)
+        }
+        .onChange(of: speech.isSpeaking) { isSpeaking in
+            // The system synthesizer clears its active word when the final
+            // utterance completes. Reset the slider's stored
+            // position too, so a finished article visibly returns home.
+            if !isSpeaking {
+                isScrubbingReadingProgress = false
+                pendingReadingWordIndex = 0
+            }
+        }
+        .onChange(of: audio.transcriptionText) { transcription in
+            guard !transcription.isEmpty else { return }
+            let formattedTranscript = EnglishTextFormatter.formatArticle(transcription)
+            audioTranscriptText = formattedTranscript
+            text = formattedTranscript
+            isEditingText = false
+        }
+        .onChange(of: text) { updatedText in
+            lastReadingArticleText = updatedText
+            saveRecentArticle(text: updatedText, position: lastReadingWordIndex)
+            updateReadingSentences(for: updatedText)
+            scheduleTranslation(for: updatedText)
+            guard isEditingText,
+                  audio.hasAudio,
+                  updatedText != audioTranscriptText else { return }
+            // The source text has diverged from the audio transcript. Keeping
+            // the old player here would make the play button use stale audio.
+            cancelAudioTranscription()
+            discardLoopSelection()
+            audio.unload()
+            speech.stop()
+        }
+        .onChange(of: showsChineseTranslation) { enabled in
+            if enabled { scheduleTranslation(for: text, immediately: true) }
+            else {
+                translationTask?.cancel()
+                isTranslating = false
+                translationStatus = ""
+                translationError = nil
+            }
+        }
+        .background {
+            appleTranslationRunner
+        }
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: false,
+            onCompletion: importFile
+        )
+        .onChange(of: speech.lastError) { newError in
+            if let newError { errorMessage = newError }
+        }
+        .onChange(of: activeSpokenWordIndex) { index in
+            if let index {
+                lastReadingWordIndex = index
+                saveRecentArticle(text: text, position: index)
+            }
+        }
+        .onAppear {
+            let normalized = ReaderThemeMode.normalized(themeMode).rawValue
+            if normalized != themeMode {
+                themeMode = normalized
+            }
+            ReaderTheme.setMode(normalized)
+            loadRecentArticles()
+            speed = savedReadingSpeed
+            guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !lastReadingArticleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            text = lastReadingArticleText
+            pendingReadingWordIndex = Double(lastReadingWordIndex)
+            isEditingText = false
+        }
+        .alert("提示", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "未知错误")
+        }
+        .tint(palette.accent)
+        .preferredColorScheme(palette.colorScheme)
         .sheet(isPresented: $isShowingLibrary) {
             NavigationStack {
                 List(recentArticles) { item in
@@ -238,258 +247,330 @@ struct ContentView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .buttonStyle(.plain)
                 }
                 .navigationTitle("最近阅读")
-            }
-            .frame(minWidth: 420, minHeight: 360)
-        }
-    }
-
-    private var header: some View {
-        GeometryReader { geometry in
-            let isCompact = geometry.size.width < 720
-            Group {
-                if isCompact {
-                    HStack(spacing: 12) {
-                        headerIcon
-                        headerCompactText
-                        Spacer(minLength: 4)
-                        headerCompactActions
-                    }
-                } else {
-                    HStack(spacing: 16) {
-                        headerIcon
-                        headerText
-                        Spacer(minLength: 8)
-                        headerActions
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { isShowingLibrary = false }
                     }
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(ReaderTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(ReaderTheme.border, lineWidth: 1)
+            .frame(minWidth: 420, minHeight: 360)
+            .preferredColorScheme(palette.colorScheme)
+        }
+        .sheet(isPresented: $isShowingPreferences) {
+            NavigationStack {
+                PreferencesView(
+                    localWhisperConfiguration: localWhisperConfiguration,
+                    elevenLabsSpeechConfiguration: elevenLabsSpeechConfiguration,
+                    accent: $accent,
+                    selectedVoiceIdentifier: $selectedVoiceIdentifier,
+                    speed: $speed,
+                    childMode: $childMode,
+                    wordPause: $wordPause,
+                    fontStyle: $fontStyle,
+                    fontSize: $fontSize,
+                    themeMode: $themeMode
+                )
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { isShowingPreferences = false }
+                    }
+                }
             }
-            .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+            .frame(minWidth: 500, minHeight: 540)
+            .preferredColorScheme(palette.colorScheme)
         }
-        .frame(height: 84)
     }
 
-    private var readingOverview: some View {
-        HStack(spacing: 12) {
-            overviewCard(
-                title: "WORDS",
-                value: wordCount.formatted(),
-                note: "文章总词数",
-                symbol: "textformat.abc",
-                accent: ReaderTheme.primary
-            )
-            overviewCard(
-                title: "PROGRESS",
-                value: "\(wordCount == 0 ? 0 : readingCompletedWordCount * 100 / wordCount)%",
-                note: wordCount == 0 ? "开始阅读后更新" : "已读 \(readingCompletedWordCount) / \(wordCount) 词",
-                symbol: "chart.line.uptrend.xyaxis",
-                accent: ReaderTheme.mint
-            )
-            overviewCard(
-                title: "MODE",
-                value: childMode ? "儿童模式" : "自由阅读",
-                note: elevenLabsSpeechConfiguration.provider.title,
-                symbol: childMode ? "figure.and.child.holdinghands" : "speaker.wave.2",
-                accent: ReaderTheme.tertiary
-            )
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
+    private var topBar: some View {
+        HStack(spacing: 10) {
+#if os(macOS)
+            // Leave comfortable breathing room for the macOS window traffic lights.
+            Spacer().frame(width: 68)
+#endif
+            Text(documentTitle)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.mutedText)
+                .lineLimit(1)
+                .truncationMode(.tail)
 
-    private func overviewCard(title: String, value: String, note: String, symbol: String, accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(ReaderTheme.overviewMuted)
-                Spacer(minLength: 0)
+            Spacer(minLength: 12)
+
+            if isEditingText {
+                Button {
+                    text = EnglishTextFormatter.formatArticle(text)
+                    isEditingText = false
+                } label: {
+                    Text("开始阅读")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.playButtonText)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(palette.playButtonFill, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            Text(value)
-                .font(.system(size: 23, weight: .semibold))
-                .foregroundStyle(ReaderTheme.canvasText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(note)
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(ReaderTheme.overviewMuted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ReaderTheme.overviewSurface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .stroke(ReaderTheme.overviewBorder, lineWidth: 1)
-        }
-    }
 
-    private var headerIcon: some View {
-        Image(systemName: childMode ? "figure.and.child.holdinghands" : "book.closed.fill")
-            .font(.title2.weight(.bold))
-            .foregroundStyle(ReaderTheme.canvasText)
-            .frame(width: 52, height: 52)
-            .background(ReaderTheme.heroGradient, in: Circle())
-            .shadow(color: ReaderTheme.primary.opacity(0.25), radius: 8, y: 4)
-    }
+            Menu {
+                Button {
+                    if isEditingText {
+                        text = EnglishTextFormatter.formatArticle(text)
+                    }
+                    isEditingText.toggle()
+                } label: {
+                    Label(isEditingText ? "进入阅读" : "编辑文本", systemImage: isEditingText ? "book" : "square.and.pencil")
+                }
 
-    private var headerText: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(childMode ? "一起读英语吧！" : "英语伴读")
-                .font(.system(size: 28, weight: .semibold))
-            Text(lastReadingArticleText.isEmpty ? "粘贴内容，或选择文本、Markdown、音频文件" : "已恢复上次阅读，可从第 \(lastReadingWordIndex + 1) 个词继续")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            Text("\(wordCount) 个单词 · \(childMode ? "儿童慢速模式" : "自由阅读模式")")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(ReaderTheme.primary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+                Button { isImporting = true } label: {
+                    Label("导入文件或音频…", systemImage: "doc.badge.plus")
+                }
 
-    private var headerCompactText: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(childMode ? "一起读英语吧！" : "英语伴读")
-                .font(.system(size: 20, weight: .semibold))
-                .lineLimit(1)
-            Text("\(wordCount) 个单词 · \(childMode ? "儿童慢速模式" : "自由阅读模式")")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(ReaderTheme.primary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+                Button {
+                    text = EnglishTextFormatter.formatArticle(text)
+                } label: {
+                    Label("自动排版", systemImage: "text.alignleft")
+                }
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-    private var headerActions: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { headerPrimaryAction; headerSecondaryActions }
-            VStack(alignment: .leading, spacing: 8) {
-                headerPrimaryAction
-                headerSecondaryActions
-            }
-        }
-    }
+                Divider()
 
-    private var headerCompactActions: some View {
-        Menu {
-            Button {
-                if isEditingText { text = EnglishTextFormatter.formatArticle(text) }
-                isEditingText.toggle()
+                Button { isShowingLibrary = true } label: {
+                    Label("最近阅读", systemImage: "clock.arrow.circlepath")
+                }
             } label: {
-                Label(isEditingText ? "进入阅读" : "编辑文本", systemImage: isEditingText ? "play.circle.fill" : "square.and.pencil")
+                Image(systemName: isEditingText ? "doc.badge.plus" : "square.and.pencil")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(palette.mutedText)
+                    .frame(width: 30, height: 30)
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-
-            Button { isImporting = true } label: {
-                Label("选择文件", systemImage: "doc.badge.plus")
-            }
-
-            Button { text = EnglishTextFormatter.formatArticle(text) } label: {
-                Label("自动排版", systemImage: "text.alignleft")
-            }
-            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("编辑文本或导入文件")
 
             Button(action: toggleChineseTranslation) {
-                Label("中文翻译", systemImage: showsChineseTranslation ? "character.book.closed.fill" : "character.book.closed")
+                Text("译")
+                    .font(.system(size: 12.5, weight: showsChineseTranslation ? .semibold : .medium))
+                    .foregroundStyle(showsChineseTranslation ? palette.accent : palette.mutedText)
+                    .frame(width: 30, height: 30)
+                    .background(
+                        showsChineseTranslation ? palette.accent.opacity(0.12) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
+            .buttonStyle(.plain)
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .help(showsChineseTranslation ? "隐藏中文翻译" : "显示中文翻译")
 
-            Button { isShowingLibrary = true } label: {
-                Label("最近", systemImage: "clock.arrow.circlepath")
+            Button {
+                isShowingQuickSettings.toggle()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isShowingQuickSettings ? palette.canvasText : palette.mutedText)
+                    .frame(width: 30, height: 30)
+                    .background(
+                        isShowingQuickSettings ? palette.hoverSurface : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-        } label: {
-            Label("操作", systemImage: "ellipsis.circle")
+            .buttonStyle(.plain)
+            .help("朗读与显示设置")
+            .popover(isPresented: $isShowingQuickSettings, arrowEdge: .bottom) {
+                quickSettingsPopover
+            }
         }
-        .menuStyle(.borderlessButton)
-        .buttonStyle(ReaderFilledButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme, isProminent: true))
-        .accessibilityLabel("文章操作")
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .opacity(isActivelyPlaying && !isHoveringTopBar && !isShowingQuickSettings ? 0.28 : 1.0)
+        .animation(.easeInOut(duration: 0.25), value: isActivelyPlaying)
+        .animation(.easeInOut(duration: 0.18), value: isHoveringTopBar)
+        .onHover { hovering in
+            isHoveringTopBar = hovering
+        }
     }
 
-    private var headerPrimaryAction: some View {
-        Button {
-            if isEditingText { text = EnglishTextFormatter.formatArticle(text) }
-            isEditingText.toggle()
-        } label: {
-            Label(isEditingText ? "进入阅读" : "编辑文本", systemImage: isEditingText ? "play.circle.fill" : "square.and.pencil")
-        }
-        .buttonStyle(ReaderFilledButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme, isProminent: true))
-    }
-
-    private var headerSecondaryActions: some View {
-        HStack(spacing: 8) {
-            Button { isImporting = true } label: {
-                Label("选择文件", systemImage: "doc.badge.plus")
+    private var quickSettingsPopover: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("外观")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    ForEach(ReaderThemeMode.allCases, id: \.rawValue) { mode in
+                        let isSelected = ReaderThemeMode.normalized(themeMode) == mode
+                        Button {
+                            themeMode = mode.rawValue
+                            ReaderTheme.setMode(mode.rawValue)
+                        } label: {
+                            Text(mode.shortTitle)
+                                .font(.caption.weight(isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? palette.canvasText : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(
+                                    isSelected ? palette.accent.opacity(0.16) : palette.hoverSurface,
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .stroke(isSelected ? palette.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            .buttonStyle(ReaderOutlinedButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
-            Menu {
-                Button("自动排版") { text = EnglishTextFormatter.formatArticle(text) }
-                Button(showsChineseTranslation ? "关闭中文" : "显示中文", action: toggleChineseTranslation)
-                Button("最近阅读") { isShowingLibrary = true }
-            } label: { Label("更多", systemImage: "ellipsis.circle") }
-            .buttonStyle(ReaderOutlinedButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
+
+            if audio.hasAudio && !audio.isTranscribing {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("朗读来源")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Picker("朗读来源", selection: $usesTTSForAudio) {
+                        Text("原音频").tag(false)
+                        Text("TTS 朗读").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("字号")
+                        .font(.callout)
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Button {
+                            fontSize = max(14, fontSize - 2)
+                        } label: {
+                            Text("A-")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 28, height: 24)
+                                .background(palette.hoverSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        Text("\(Int(fontSize))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22)
+                        Button {
+                            fontSize = min(34, fontSize + 2)
+                        } label: {
+                            Text("A+")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 28, height: 24)
+                                .background(palette.hoverSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Picker("字体", selection: $fontStyle) {
+                    ForEach(DisplayFontStyle.allCases) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Toggle("儿童慢速模式", isOn: $childMode)
+                    .font(.callout)
+            }
+
+            Divider()
+
+            Button {
+                isShowingQuickSettings = false
+                isShowingPreferences = true
+            } label: {
+                HStack {
+                    Text("完整偏好设置…")
+                        .font(.callout)
+                    Spacer()
+                    Text("语音 / 模型")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
+        .padding(16)
+        .frame(width: 256)
+        .preferredColorScheme(palette.colorScheme)
     }
 
     private var editor: some View {
         ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .font(.system(size: fontSize, design: fontStyle.design))
-                .lineSpacing(max(2, fontSize * 0.22))
-                .padding(10)
+                .foregroundStyle(palette.canvasText)
+                .lineSpacing(max(6, fontSize * 0.32))
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
                 .scrollContentBackground(.hidden)
+                .frame(maxWidth: 660, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("从这里开始阅读")
-                        .font(.title3.weight(.semibold))
-                    Text("粘贴一段英文、输入内容，或使用右上角“选择文件”导入文章和音频。")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("开始一段英语阅读")
+                        .font(.system(size: 22, weight: .semibold, design: fontStyle.design))
+                        .foregroundStyle(palette.canvasText)
+                    Text("粘贴英文内容，或点击右上角导入文本与音频文件。")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Label("导入音频后会自动生成可跟读的文本", systemImage: "waveform")
-                        .font(.caption)
-                        .foregroundStyle(ReaderTheme.primary)
+                        .foregroundStyle(palette.secondaryText)
+                    Button {
+                        isImporting = true
+                    } label: {
+                        Label("导入文件或音频", systemImage: "doc.badge.plus")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(palette.accent)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(palette.accent.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
                 }
-                .padding(28)
-                .allowsHitTesting(false)
+                .padding(.horizontal, 30)
+                .padding(.top, 26)
+                .frame(maxWidth: 660, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .top)
+                .allowsHitTesting(true)
             }
-        }
-        .background(ReaderTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(ReaderTheme.border, lineWidth: 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var activeSentenceIndex: Int? {
+        guard let spokenIndex = activeSpokenWordIndex else { return nil }
+        return readingSentences.firstIndex { sentence in
+            spokenIndex >= sentence.wordOffset && spokenIndex < sentence.wordOffset + sentence.tokens.count
+        }
+    }
+
     private var readingView: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ScrollView(.vertical, showsIndicators: false) {
                 readingContent
             }
             .onChange(of: activeSpokenWordIndex) { index in
                 guard let index else { return }
                 guard index % 12 == 0 || readingSentences.contains(where: { $0.wordOffset == index }) else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.easeInOut(duration: 0.30)) {
                     proxy.scrollTo("spoken-word-\(index)", anchor: .center)
                 }
             }
-        }
-        .background(ReaderTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(ReaderTheme.border, lineWidth: 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -497,112 +578,143 @@ struct ContentView: View {
     @ViewBuilder
     private var readingContent: some View {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            VStack(spacing: 16) {
+            VStack(spacing: 18) {
                 Image(systemName: "text.book.closed")
-                    .font(.system(size: 42, weight: .light))
-                    .foregroundStyle(ReaderTheme.primary)
+                    .font(.system(size: 38, weight: .ultraLight))
+                    .foregroundStyle(palette.accent)
                 VStack(spacing: 6) {
-                    Text("开始一次英语伴读")
-                        .font(.title3.weight(.semibold))
-                    Text("粘贴英文，或导入文章和音频。")
+                    Text("静心跟读每一句")
+                        .font(.system(size: 20, weight: .semibold, design: fontStyle.design))
+                        .foregroundStyle(palette.canvasText)
+                    Text("粘贴一段英文，或导入音频文件开始伴读。")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                 }
                 HStack(spacing: 10) {
                     Button {
                         isEditingText = true
                     } label: {
-                        Label("粘贴或输入文本", systemImage: "text.cursor")
+                        Text("输入文本")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(palette.playButtonText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(palette.playButtonFill, in: Capsule())
                     }
-                    .buttonStyle(ReaderFilledButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme, isProminent: true))
+                    .buttonStyle(.plain)
 
                     Button {
                         isImporting = true
                     } label: {
-                        Label("选择文件", systemImage: "doc.badge.plus")
+                        Text("导入文件")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(palette.canvasText)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(palette.hoverSurface, in: Capsule())
                     }
-                    .buttonStyle(ReaderOutlinedButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
+                    .buttonStyle(.plain)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 320)
+            .frame(maxWidth: .infinity, minHeight: 380)
         } else {
-            LazyVStack(alignment: .leading, spacing: max(8, fontSize * 0.42)) {
+            let focusedSentence = activeSentenceIndex
+            LazyVStack(alignment: .leading, spacing: max(20, fontSize * 0.95)) {
                 ForEach(readingSentences.indices, id: \.self) { sentenceIndex in
                     let sentence = readingSentences[sentenceIndex]
                     let tokens = sentence.tokens
+                    let isFocused = focusedSentence == nil || focusedSentence == sentenceIndex
+                    let isHovered = hoveredSentenceIndex == sentenceIndex
+                    let sentenceOpacity: Double = isFocused ? 1.0 : (isHovered ? 0.82 : 0.36)
+
                     VStack(alignment: .leading, spacing: 6) {
-                        WrappingLayout(spacing: max(2, fontSize * 0.12)) {
+                        WrappingLayout(spacing: max(3, fontSize * 0.14)) {
                             ForEach(tokens.indices, id: \.self) { tokenIndex in
                                 readingTokenView(
                                     tokens[tokenIndex],
                                     id: "\(sentenceIndex)-\(tokenIndex)",
                                     wordIndex: sentence.wordOffset + tokenIndex,
-                                    isSentenceStart: tokenIndex == 0
+                                    isSentenceStart: tokenIndex == 0,
+                                    isTitleSentence: sentenceIndex == 0 && tokens.count <= 8
                                 )
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+
                         if showsChineseTranslation, let translation = chineseTranslations[sentenceIndex] {
                             Text(translation)
-                                .font(.system(size: max(14, fontSize * 0.82), design: fontStyle.design))
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: max(13.5, fontSize * 0.64), design: .default))
+                                .foregroundStyle(palette.secondaryText)
+                                .lineSpacing(3)
                                 .textSelection(.enabled)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(sentenceOpacity)
+                    .animation(.easeInOut(duration: 0.26), value: sentenceOpacity)
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredSentenceIndex = sentenceIndex
+                        } else if hoveredSentenceIndex == sentenceIndex {
+                            hoveredSentenceIndex = nil
+                        }
+                    }
                 }
+
                 if showsChineseTranslation && isTranslating {
-                    Label(translationStatus.isEmpty ? "正在翻译中文…" : translationStatus, systemImage: "character.book.closed")
-                        .font(.callout)
-                        .foregroundStyle(ReaderTheme.primary)
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(translationStatus.isEmpty ? "正在翻译中文…" : translationStatus)
+                            .font(.caption)
+                            .foregroundStyle(palette.mutedText)
+                    }
+                    .padding(.top, 4)
                 } else if showsChineseTranslation, let translationError {
                     HStack(spacing: 10) {
                         Label(translationError, systemImage: "exclamationmark.triangle")
-                            .font(.callout)
+                            .font(.caption)
                             .foregroundStyle(.orange)
                         Button("重试") {
                             scheduleTranslation(for: text, immediately: true)
                         }
-                        .buttonStyle(ReaderOutlinedButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
+                        .buttonStyle(.borderless)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accent)
                     }
-                }
-
-                if !readingSentences.isEmpty {
-                    HStack(spacing: 7) {
-                        Image(systemName: "hand.tap")
-                            .foregroundStyle(ReaderTheme.primary)
-                        Text("单击句首朗读 · 单击单词标记 · 双击查看词义")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 }
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: 700, alignment: .leading)
+            .padding(.top, 28)
+            .padding(.bottom, 116)
+            .padding(.horizontal, 36)
+            .frame(maxWidth: 620, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
-    private func readingTokenView(_ token: ReadingToken, id: String, wordIndex: Int, isSentenceStart: Bool) -> some View {
+    private func readingTokenView(
+        _ token: ReadingToken,
+        id: String,
+        wordIndex: Int,
+        isSentenceStart: Bool,
+        isTitleSentence: Bool = false
+    ) -> some View {
         let word = token.lookupWord
         let isCurrentlySpoken = activeSpokenWordIndex == wordIndex
-        let hasBeenRead = (activeSpokenWordIndex ?? -1) >= wordIndex
+        let isUserHighlighted = highlightedTokens.contains(id)
+        let effectiveFontSize = isTitleSentence ? min(32, fontSize + 4) : fontSize
         return Text(token.display)
-            .font(.system(size: fontSize, design: fontStyle.design))
-            .fontWeight(isCurrentlySpoken ? .bold : .regular)
-            .foregroundStyle(isCurrentlySpoken ? ReaderTheme.currentWord : (hasBeenRead ? ReaderTheme.readText : ReaderTheme.canvasText))
-            .padding(.horizontal, 2)
+            .font(.system(size: effectiveFontSize, weight: isTitleSentence ? .semibold : .regular, design: fontStyle.design))
+            .foregroundStyle(isCurrentlySpoken ? palette.currentWordText : palette.canvasText)
+            .padding(.horizontal, 3)
             .padding(.vertical, 1)
             .background(
                 isCurrentlySpoken
-                    ? ReaderTheme.currentWord.opacity(0.28)
-                    : (highlightedTokens.contains(id) ? ReaderTheme.highlight.opacity(0.20) : Color.clear),
-                in: RoundedRectangle(cornerRadius: 4)
+                    ? palette.currentWordBackground
+                    : (isUserHighlighted ? palette.userHighlightBackground : Color.clear),
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
             )
-            .scaleEffect(isCurrentlySpoken ? 1.08 : 1.0)
-            .animation(.easeInOut(duration: 0.15), value: isCurrentlySpoken)
+            .animation(.easeInOut(duration: 0.16), value: isCurrentlySpoken)
             .id("spoken-word-\(wordIndex)")
             .contentShape(Rectangle())
             .gesture(
@@ -632,7 +744,7 @@ struct ContentView: View {
             )
             .popover(item: wordSelectionBinding(for: id), arrowEdge: .bottom) { selection in
                 WordDetailView(word: selection.word, accent: accent) {
-                            speech.speakWord(selection.word, accent: accent, voiceIdentifier: selectedVoice, elevenLabsSettings: elevenLabsSettings, deepgramSettings: deepgramSettings)
+                    speech.speakWord(selection.word, accent: accent, voiceIdentifier: selectedVoice, elevenLabsSettings: elevenLabsSettings, deepgramSettings: deepgramSettings)
                 }
             }
             .help(tokenHelp(isSentenceStart: isSentenceStart, canLookUp: word != nil))
@@ -690,71 +802,166 @@ struct ContentView: View {
         audio.hasAudio && !usesTTSForAudio
     }
 
-    private var playbackBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            playbackProgressRow
+    private var floatingPlaybackDock: some View {
+        VStack(spacing: 8) {
             if audio.isTranscribing {
-                transcriptionStatusRow
+                transcriptionStatusPill
+            } else if let loopHint {
+                HStack(spacing: 6) {
+                    Image(systemName: "repeat")
+                        .font(.caption2.weight(.semibold))
+                    Text(loopHint)
+                        .font(.caption)
+                }
+                .foregroundStyle(.orange)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(palette.capsuleSurface, in: Capsule())
+                .overlay { Capsule().stroke(palette.capsuleBorder, lineWidth: 1) }
             } else if let notice = terminalTranscriptionNotice {
-                transcriptionNoticeRow(notice)
+                transcriptionNoticePill(notice)
             }
-            playbackTransportRow
-            if let loopHint {
-                Text(loopHint)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(loopHint)
+
+            HStack(spacing: 12) {
+                capsulePlayButton
+
+                if !usesOriginalAudio && speech.isSpeaking {
+                    Button {
+                        speech.stop()
+                    } label: {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.mutedText)
+                            .frame(width: 26, height: 26)
+                            .background(palette.hoverSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("停止朗读")
+                }
+
+                capsuleProgressScrubber
+
+                if usesOriginalAudio {
+                    intensiveListeningMenu
+                }
+
+                speedPillButton
             }
-            playbackSettingsRow
-            if !audio.isTranscribing, let footnote = playbackFootnote {
-                Text(footnote)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
+            .frame(height: 52)
+            .frame(maxWidth: 440)
+            .background(.ultraThinMaterial, in: Capsule())
+            .background(palette.capsuleSurface, in: Capsule())
+            .overlay {
+                Capsule()
+                    .stroke(palette.capsuleBorder, lineWidth: 1)
             }
+            .shadow(color: palette.capsuleShadow, radius: 18, y: 8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(ReaderTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(ReaderTheme.border, lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
     }
 
-    private var playbackProgressRow: some View {
-        playbackProgressChrome(
-            title: usesOriginalAudio ? originalAudioProgressTitle : "文章朗读进度",
-            systemImage: usesOriginalAudio ? "waveform" : "text.line.first.and.arrowtriangle.forward",
-            value: usesOriginalAudio ? originalAudioProgressValue : wordProgressValue,
-            accessibilityValue: usesOriginalAudio ? originalAudioProgressValue : wordProgressAccessibilityValue
-        ) {
+    private var capsulePlayButton: some View {
+        Button {
             if usesOriginalAudio {
-                audioTimeSlider
+                audio.togglePlayback()
+            } else if speech.isSpeaking {
+                speech.togglePause()
             } else {
-                wordProgressSlider
+                if audio.hasAudio { audio.pause() }
+                isEditingText = false
+                startTextReading()
             }
+        } label: {
+            Image(systemName: isActivelyPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(palette.playButtonText)
+                .offset(x: isActivelyPlaying ? 0 : 1)
+                .frame(width: 36, height: 36)
+                .background(palette.playButtonFill, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(usesOriginalAudio
+            ? !audio.canControlPlayback
+            : (!speech.isSpeaking && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        .help(isActivelyPlaying ? "暂停" : "播放")
+        .accessibilityLabel(isActivelyPlaying ? "暂停" : "播放")
+    }
+
+    private var capsuleProgressScrubber: some View {
+        HStack(spacing: 8) {
+            Text(usesOriginalAudio ? audio.formattedTime(audio.currentTime) : "\(readingCompletedWordCount)")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(palette.mutedText)
+                .frame(minWidth: usesOriginalAudio ? 34 : 20, alignment: .trailing)
+
+            Group {
+                if usesOriginalAudio {
+                    audioTimeSlider
+                } else {
+                    wordProgressSlider
+                }
+            }
+            .controlSize(.mini)
+            .tint(palette.accent)
+
+            Text(usesOriginalAudio ? audio.formattedTime(audio.duration) : "\(wordCount)")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(palette.mutedText)
+                .frame(minWidth: usesOriginalAudio ? 34 : 20, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var speedPillButton: some View {
+        let rateLabel = usesOriginalAudio
+            ? String(format: "%.1f×", audioPlaybackRate)
+            : String(format: "%.1f×", speed / 0.45)
+        return Button {
+            isShowingSpeedPopover.toggle()
+        } label: {
+            Text(rateLabel)
+                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(isShowingSpeedPopover ? palette.canvasText : palette.mutedText)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(isShowingSpeedPopover ? palette.hoverSurface : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("调整播放倍速")
+        .popover(isPresented: $isShowingSpeedPopover, arrowEdge: .top) {
+            speedPopoverContent
         }
     }
 
-    private var originalAudioProgressTitle: String {
-        let name = audio.fileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "原音频" : name
-    }
-
-    private var originalAudioProgressValue: String {
-        "\(audio.formattedTime(audio.currentTime)) / \(audio.formattedTime(audio.duration))"
-    }
-
-    private var wordProgressValue: String {
-        "\(readingCompletedWordCount) / \(wordCount) 词"
-    }
-
-    private var wordProgressAccessibilityValue: String {
-        "已定位到第 \(readingCompletedWordCount) 个词，共 \(wordCount) 个单词；拖动后从目标位置开始或继续朗读"
+    private var speedPopoverContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if usesOriginalAudio {
+                HStack(spacing: 6) {
+                    ForEach([0.75, 0.9, 1.0, 1.25, 1.5], id: \.self) { rate in
+                        let isSelected = abs(audioPlaybackRate - rate) < 0.04
+                        Button {
+                            audioPlaybackRate = rate
+                            audioPlaybackRateInput = String(format: "%.1f", rate)
+                        } label: {
+                            Text(rate == 0.75 || rate == 1.25 ? String(format: "%.2f×", rate) : String(format: "%.1f×", rate))
+                                .font(.caption.weight(isSelected ? .semibold : .medium).monospacedDigit())
+                                .foregroundStyle(isSelected ? palette.playButtonText : palette.canvasText)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(isSelected ? palette.playButtonFill : palette.hoverSurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                audioRateControl
+            } else {
+                speechRateControl
+            }
+        }
+        .padding(14)
+        .frame(width: 248)
+        .preferredColorScheme(palette.colorScheme)
     }
 
     private var readingCompletedWordCount: Int {
@@ -768,46 +975,6 @@ struct ContentView: View {
         max(0, wordCount - 1)
     }
 
-    private var playbackProgressHelp: String {
-        if audio.hasAudio {
-            let trimmedStatus = audio.transcriptionStatus?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let status = trimmedStatus.isEmpty
-                ? (audio.transcriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "尚未识别音频文本" : "已识别音频文本")
-                : trimmedStatus
-            let name = audio.fileName.trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? status : "\(name)。\(status)"
-        }
-        return "拖动后从目标词开始或继续朗读"
-    }
-
-    private func playbackProgressChrome<SliderContent: View>(
-        title: String,
-        systemImage: String,
-        value: String,
-        accessibilityValue: String,
-        @ViewBuilder slider: () -> SliderContent
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Label(title, systemImage: systemImage)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .help(playbackProgressHelp)
-                Spacer(minLength: 8)
-                Text(value)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-            slider()
-                .controlSize(.small)
-                .tint(.accentColor)
-                .accessibilityLabel(title)
-                .accessibilityValue(accessibilityValue)
-        }
-    }
-
     private var audioTimeSlider: some View {
         Slider(
             value: Binding(
@@ -817,6 +984,7 @@ struct ContentView: View {
             in: 0...max(audio.duration, 0.01)
         )
         .disabled(!audio.canControlPlayback)
+        .accessibilityLabel("音频播放进度")
     }
 
     private var wordProgressSlider: some View {
@@ -850,19 +1018,7 @@ struct ContentView: View {
             }
         )
         .disabled(wordCount <= 1)
-    }
-
-    private var playbackTransportRow: some View {
-        HStack(spacing: 8) {
-            if usesOriginalAudio {
-                intensiveListeningMenu
-                audioPlayButton
-            } else {
-                textPauseButton
-                textPlayButton
-            }
-            Spacer(minLength: 0)
-        }
+        .accessibilityLabel("文章朗读进度")
     }
 
     private var intensiveListeningMenu: some View {
@@ -892,140 +1048,27 @@ struct ContentView: View {
             }
             .disabled(!audio.hasLoop && loopStart == nil)
         } label: {
-            Label(audio.hasLoop ? "精听 · 循环中" : "精听", systemImage: "repeat")
-        }
-        .buttonStyle(ReaderOutlinedButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
-    }
-
-    private var audioPlayButton: some View {
-        Button { audio.togglePlayback() } label: {
-            Label(audio.isPlaying ? "暂停音频" : "播放音频", systemImage: audio.isPlaying ? "pause.fill" : "play.fill")
-                .frame(minWidth: 110)
-        }
-        .buttonStyle(ReaderFilledButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme, isProminent: true))
-        .disabled(!audio.canControlPlayback)
-    }
-
-    private var textPauseButton: some View {
-        Button {
-            speech.togglePause()
-        } label: {
-            Label(speech.isPaused ? "继续" : "暂停", systemImage: speech.isPaused ? "play.fill" : "pause.fill")
-        }
-        .buttonStyle(ReaderOutlinedButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
-        .disabled(!speech.isSpeaking)
-    }
-
-    private var textPlayButton: some View {
-        Button {
-            if speech.isSpeaking {
-                speech.stop()
-            } else {
-                if audio.hasAudio { audio.pause() }
-                isEditingText = false
-                startTextReading()
-            }
-        } label: {
-            Label(textPlayTitle, systemImage: speech.isSpeaking ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .frame(minWidth: 110)
-        }
-        .buttonStyle(ReaderFilledButtonStyle(
-            isBlackTheme: ReaderTheme.isBlackTheme,
-            isProminent: !speech.isSpeaking,
-            color: speech.isSpeaking ? .red : nil,
-            foregroundColor: speech.isSpeaking ? .white : nil
-        ))
-        .disabled(!speech.isSpeaking && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-
-    private var textPlayTitle: String {
-        if speech.isSpeaking {
-            return audio.hasAudio ? "停止 TTS 朗读" : "关闭阅读"
-        }
-        return audio.hasAudio ? "开始 TTS 朗读" : "开始阅读"
-    }
-
-    private var playbackSettingsRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
-                playbackSourceControl
-                Spacer(minLength: 8)
-                playbackRateControl
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                playbackSourceControl
-                HStack {
-                    Spacer(minLength: 0)
-                    playbackRateControl
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var playbackSourceControl: some View {
-        if audio.hasAudio {
-            HStack(spacing: 7) {
-                Text("朗读来源")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                if audio.isTranscribing {
-                    Label("原音频", systemImage: "waveform")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                } else {
-                    sourceButton("原音频", usesTTS: false)
-                    sourceButton("TTS 朗读", usesTTS: true)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    private func sourceButton(_ title: String, usesTTS: Bool) -> some View {
-        let isSelected = usesTTSForAudio == usesTTS
-        return Button {
-            usesTTSForAudio = usesTTS
-        } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .foregroundStyle(isSelected ? ReaderTheme.canvasText : ReaderTheme.overviewMuted)
+            Image(systemName: "repeat")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(audio.hasLoop || loopStart != nil ? palette.accent : palette.mutedText)
+                .frame(width: 28, height: 28)
                 .background(
-                    isSelected ? ReaderTheme.primary.opacity(0.30) : Color.white.opacity(0.07),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    audio.hasLoop || loopStart != nil ? palette.accent.opacity(0.14) : Color.clear,
+                    in: Circle()
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(isSelected ? ReaderTheme.primary.opacity(0.78) : ReaderTheme.border, lineWidth: 1)
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var playbackRateControl: some View {
-        Group {
-            if usesOriginalAudio {
-                audioRateControl
-            } else {
-                speechRateControl
-            }
-        }
-        .frame(maxWidth: 240, alignment: .trailing)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(audio.hasLoop ? "精听循环中" : "精听与区间循环")
     }
 
     private var audioRateControl: some View {
-        HStack(spacing: 4) {
-            Text("倍率")
-                .font(.caption.weight(.semibold))
+        HStack(spacing: 6) {
+            Text("自定义倍率")
+                .font(.caption)
                 .foregroundStyle(.secondary)
+            Spacer()
             TextField("倍率", text: $audioPlaybackRateInput)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
@@ -1048,50 +1091,43 @@ struct ContentView: View {
     }
 
     private var speechRateControl: some View {
-        HStack(spacing: 6) {
-            Text("语速")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("TTS 语速")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(String(format: "%.2f×", speed / 0.45))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
             Slider(value: $speed, in: 0.18...0.68, step: 0.01)
                 .controlSize(.small)
+                .tint(palette.accent)
                 .accessibilityLabel("语速")
                 .accessibilityValue(String(format: "%.2f 倍", speed / 0.45))
-            Text(String(format: "%.2f×", speed / 0.45))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 52, alignment: .trailing)
-                .accessibilityHidden(true)
         }
     }
 
-    private var transcriptionStatusRow: some View {
+    private var transcriptionStatusPill: some View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
-            Text(audio.transcriptionStatus ?? "识别中，音频可随时播放")
+            Text(audio.transcriptionStatus ?? "正在识别音频文本…")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
                 .lineLimit(1)
-            Spacer(minLength: 4)
-            Button("停止识别") { cancelAudioTranscription() }
+            Button("停止") { cancelAudioTranscription() }
                 .buttonStyle(.borderless)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(ReaderTheme.primary)
+                .foregroundStyle(palette.accent)
                 .accessibilityLabel("停止音频识别")
         }
-    }
-
-    /// In-progress guidance and the child-mode tip only. Cancel, failure, and
-    /// other finished statuses stay out of this footnote.
-    private var playbackFootnote: String? {
-        guard audio.hasAudio else { return nil }
-        if audio.isTranscribing {
-            return "识别完成后可选择 TTS 朗读；儿童模式只影响 TTS。"
-        }
-        if childMode && !usesTTSForAudio {
-            return "当前播放原音频；切换到 TTS 朗读后儿童模式才会生效。"
-        }
-        return nil
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(palette.capsuleSurface, in: Capsule())
+        .overlay { Capsule().stroke(palette.capsuleBorder, lineWidth: 1) }
     }
 
     /// Failure and other finished recognition messages. Hidden once dismissed or after a few seconds.
@@ -1102,20 +1138,23 @@ struct ContentView: View {
         return message
     }
 
-    private func transcriptionNoticeRow(_ notice: String) -> some View {
+    private func transcriptionNoticePill(_ notice: String) -> some View {
         HStack(spacing: 8) {
             Text(notice)
                 .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            Button("关闭") { dismissedTranscriptionNotice = notice }
+                .foregroundStyle(palette.secondaryText)
+                .lineLimit(1)
+            Button("好") { dismissedTranscriptionNotice = notice }
                 .buttonStyle(.borderless)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(ReaderTheme.primary)
+                .foregroundStyle(palette.accent)
                 .accessibilityLabel("关闭识别状态")
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(palette.capsuleSurface, in: Capsule())
+        .overlay { Capsule().stroke(palette.capsuleBorder, lineWidth: 1) }
         .task(id: notice) {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -1461,138 +1500,166 @@ private struct AppleTranslationRunner: View {
 #endif
 
 enum ReaderThemeMode: String, CaseIterable {
-    case classic
-    case black
+    case warm
+    case pure
+    case midnight
+
+    var title: String {
+        switch self {
+        case .warm: return "温润纸感"
+        case .pure: return "纯净极简白"
+        case .midnight: return "深空夜读"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .warm: return "纸感"
+        case .pure: return "纯白"
+        case .midnight: return "深空"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .warm: return "柔和暖米白纸面与温润暖光高亮，适合长时间专注阅读。"
+        case .pure: return "干净通透的纯白画布与克制系统蓝点缀，清爽零干扰。"
+        case .midnight: return "低饱和深石墨夜读画布与柔和薄荷高亮，保护夜间视力。"
+        }
+    }
+
+    static func normalized(_ rawValue: String) -> ReaderThemeMode {
+        if let direct = ReaderThemeMode(rawValue: rawValue) {
+            return direct
+        }
+        if rawValue == "black" {
+            return .midnight
+        }
+        return .warm
+    }
+}
+
+struct ReaderThemePalette {
+    let colorScheme: ColorScheme
+    let bgTop: Color
+    let bgBottom: Color
+    let canvasText: Color
+    let secondaryText: Color
+    let mutedText: Color
+    let accent: Color
+    let currentWordBackground: Color
+    let currentWordText: Color
+    let userHighlightBackground: Color
+    let capsuleSurface: Color
+    let capsuleBorder: Color
+    let capsuleShadow: Color
+    let playButtonFill: Color
+    let playButtonText: Color
+    let hoverSurface: Color
+
+    static func palette(for rawValue: String) -> ReaderThemePalette {
+        switch ReaderThemeMode.normalized(rawValue) {
+        case .warm:
+            return ReaderThemePalette(
+                colorScheme: .light,
+                bgTop: Color(red: 0.992, green: 0.984, blue: 0.969),
+                bgBottom: Color(red: 0.969, green: 0.949, blue: 0.914),
+                canvasText: Color(red: 0.122, green: 0.110, blue: 0.090),
+                secondaryText: Color(red: 0.361, green: 0.322, blue: 0.267).opacity(0.80),
+                mutedText: Color(red: 0.361, green: 0.322, blue: 0.267).opacity(0.56),
+                accent: Color(red: 0.769, green: 0.408, blue: 0.208),
+                currentWordBackground: Color(red: 0.922, green: 0.682, blue: 0.361).opacity(0.32),
+                currentWordText: Color(red: 0.302, green: 0.141, blue: 0.031),
+                userHighlightBackground: Color(red: 0.922, green: 0.745, blue: 0.345).opacity(0.26),
+                capsuleSurface: Color(red: 1.00, green: 0.992, blue: 0.976).opacity(0.84),
+                capsuleBorder: Color(red: 0.196, green: 0.157, blue: 0.102).opacity(0.09),
+                capsuleShadow: Color(red: 0.176, green: 0.133, blue: 0.071).opacity(0.11),
+                playButtonFill: Color(red: 0.141, green: 0.125, blue: 0.102),
+                playButtonText: Color(red: 0.984, green: 0.973, blue: 0.953),
+                hoverSurface: Color(red: 0.176, green: 0.133, blue: 0.071).opacity(0.06)
+            )
+        case .pure:
+            return ReaderThemePalette(
+                colorScheme: .light,
+                bgTop: Color.white,
+                bgBottom: Color(red: 0.980, green: 0.980, blue: 0.984),
+                canvasText: Color(red: 0.067, green: 0.075, blue: 0.094),
+                secondaryText: Color(red: 0.322, green: 0.353, blue: 0.412).opacity(0.82),
+                mutedText: Color(red: 0.322, green: 0.353, blue: 0.412).opacity(0.58),
+                accent: Color(red: 0.145, green: 0.388, blue: 0.922),
+                currentWordBackground: Color(red: 0.145, green: 0.388, blue: 0.922).opacity(0.14),
+                currentWordText: Color(red: 0.114, green: 0.306, blue: 0.847),
+                userHighlightBackground: Color(red: 0.980, green: 0.800, blue: 0.082).opacity(0.24),
+                capsuleSurface: Color.white.opacity(0.86),
+                capsuleBorder: Color(red: 0.059, green: 0.090, blue: 0.165).opacity(0.08),
+                capsuleShadow: Color(red: 0.059, green: 0.090, blue: 0.165).opacity(0.09),
+                playButtonFill: Color(red: 0.067, green: 0.075, blue: 0.094),
+                playButtonText: Color.white,
+                hoverSurface: Color(red: 0.059, green: 0.090, blue: 0.165).opacity(0.055)
+            )
+        case .midnight:
+            return ReaderThemePalette(
+                colorScheme: .dark,
+                bgTop: Color(red: 0.094, green: 0.106, blue: 0.133),
+                bgBottom: Color(red: 0.067, green: 0.075, blue: 0.090),
+                canvasText: Color(red: 0.929, green: 0.941, blue: 0.957),
+                secondaryText: Color(red: 0.620, green: 0.659, blue: 0.722).opacity(0.76),
+                mutedText: Color(red: 0.620, green: 0.659, blue: 0.722).opacity(0.54),
+                accent: Color(red: 0.369, green: 0.918, blue: 0.831),
+                currentWordBackground: Color(red: 0.369, green: 0.918, blue: 0.831).opacity(0.20),
+                currentWordText: Color(red: 0.600, green: 0.965, blue: 0.894),
+                userHighlightBackground: Color(red: 0.922, green: 0.753, blue: 0.380).opacity(0.24),
+                capsuleSurface: Color(red: 0.114, green: 0.125, blue: 0.157).opacity(0.86),
+                capsuleBorder: Color.white.opacity(0.10),
+                capsuleShadow: Color.black.opacity(0.45),
+                playButtonFill: Color(red: 0.929, green: 0.941, blue: 0.957),
+                playButtonText: Color(red: 0.071, green: 0.078, blue: 0.094),
+                hoverSurface: Color.white.opacity(0.08)
+            )
+        }
+    }
 }
 
 enum ReaderTheme {
+    private static var currentMode: ReaderThemeMode {
+        ReaderThemeMode.normalized(UserDefaults.standard.string(forKey: "readalongTheme") ?? ReaderThemeMode.warm.rawValue)
+    }
+
+    private static var currentPalette: ReaderThemePalette {
+        ReaderThemePalette.palette(for: currentMode.rawValue)
+    }
+
     static var isBlackTheme: Bool {
-        UserDefaults.standard.string(forKey: "readalongTheme") == ReaderThemeMode.black.rawValue
+        currentMode == .midnight
     }
 
     static func setMode(_ rawValue: String) {
-        UserDefaults.standard.set(rawValue, forKey: "readalongTheme")
+        UserDefaults.standard.set(ReaderThemeMode.normalized(rawValue).rawValue, forKey: "readalongTheme")
     }
 
-    static var primary: Color {
-        isBlackTheme ? Color(red: 0.80, green: 0.70, blue: 0.47) : Color(red: 0.56, green: 0.34, blue: 1.00)
-    }
-    static var mint: Color {
-        isBlackTheme ? Color(red: 0.48, green: 0.68, blue: 0.54) : Color(red: 0.39, green: 0.91, blue: 0.79)
-    }
-    static var sunshine: Color {
-        isBlackTheme ? Color(red: 0.78, green: 0.67, blue: 0.42) : Color(red: 1.00, green: 0.78, blue: 0.40)
-    }
-    static var tertiary: Color {
-        isBlackTheme ? Color(red: 0.62, green: 0.59, blue: 0.75) : Color(red: 0.80, green: 0.52, blue: 1.00)
-    }
-    static var canvasText: Color {
-        isBlackTheme ? Color(red: 0.90, green: 0.90, blue: 0.89) : Color(red: 0.95, green: 0.92, blue: 1.00)
-    }
-    static var readText: Color {
-        isBlackTheme ? Color(red: 0.62, green: 0.63, blue: 0.62) : Color(red: 0.74, green: 0.69, blue: 0.91)
-    }
-    static var currentWord: Color {
-        isBlackTheme ? Color(red: 0.43, green: 0.70, blue: 0.55) : Color(red: 0.42, green: 0.94, blue: 0.77)
-    }
-    static var highlight: Color {
-        isBlackTheme ? Color(red: 0.78, green: 0.67, blue: 0.42) : Color(red: 1.00, green: 0.81, blue: 0.39)
-    }
-    static var surface: Color {
-        isBlackTheme ? Color(red: 0.085, green: 0.085, blue: 0.085) : Color(red: 0.055, green: 0.035, blue: 0.15).opacity(0.88)
-    }
-    static var border: Color {
-        isBlackTheme ? Color.white.opacity(0.105) : Color(red: 0.68, green: 0.49, blue: 1.00).opacity(0.36)
-    }
-    static var overviewMuted: Color {
-        isBlackTheme ? Color.white.opacity(0.56) : Color(red: 0.80, green: 0.76, blue: 0.90)
-    }
-    static var overviewSurface: Color {
-        isBlackTheme ? Color(red: 0.085, green: 0.085, blue: 0.085) : Color(red: 0.075, green: 0.045, blue: 0.19).opacity(0.84)
-    }
-    static var overviewBorder: Color {
-        isBlackTheme ? Color.white.opacity(0.11) : Color(red: 0.66, green: 0.47, blue: 1.00).opacity(0.42)
-    }
-    static var brandSurface: Color {
-        isBlackTheme ? Color.white.opacity(0.09) : Color.white.opacity(0.10)
-    }
-    static var badgeSurface: Color {
-        isBlackTheme ? primary.opacity(0.12) : primary.opacity(0.12)
-    }
-    static var buttonSurface: Color {
-        isBlackTheme ? Color(red: 0.15, green: 0.15, blue: 0.15) : primary
-    }
-    static var buttonText: Color {
-        isBlackTheme ? Color(red: 0.91, green: 0.91, blue: 0.90) : .white
-    }
-    static var heroGradient: LinearGradient {
-        LinearGradient(
-            colors: isBlackTheme
-                ? [Color(red: 0.56, green: 0.52, blue: 0.40), Color(red: 0.35, green: 0.43, blue: 0.36)]
-                : [Color(red: 0.38, green: 0.21, blue: 0.92), Color(red: 0.18, green: 0.45, blue: 0.98)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-    static var canvas: LinearGradient {
-        LinearGradient(
-            colors: isBlackTheme
-                ? [Color(red: 0.055, green: 0.055, blue: 0.055), Color(red: 0.075, green: 0.075, blue: 0.075)]
-                : [Color(red: 0.22, green: 0.055, blue: 0.57), Color(red: 0.075, green: 0.045, blue: 0.25), Color(red: 0.025, green: 0.055, blue: 0.16)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
+    static var primary: Color { currentPalette.accent }
+    static var canvasText: Color { currentPalette.canvasText }
+    static var border: Color { currentPalette.capsuleBorder }
+    static var brandSurface: Color { currentPalette.hoverSurface }
+    static var badgeSurface: Color { currentPalette.accent.opacity(0.14) }
 }
 
 struct ReaderCanvasBackground: View {
     var themeMode: String
 
-    private var isBlackTheme: Bool {
-        themeMode == ReaderThemeMode.black.rawValue
+    private var palette: ReaderThemePalette {
+        ReaderThemePalette.palette(for: themeMode)
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                LinearGradient(
-                    colors: isBlackTheme
-                        ? [Color(red: 0.055, green: 0.055, blue: 0.055), Color(red: 0.075, green: 0.075, blue: 0.075)]
-                        : [Color(red: 0.22, green: 0.055, blue: 0.57), Color(red: 0.075, green: 0.045, blue: 0.25), Color(red: 0.025, green: 0.055, blue: 0.16)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                if !isBlackTheme {
-                    let width = geometry.size.width
-                    let height = geometry.size.height
-                    Ellipse()
-                        .fill(LinearGradient(colors: [Color(red: 0.68, green: 0.25, blue: 1.0).opacity(0.75), Color(red: 0.28, green: 0.38, blue: 1.0).opacity(0.32), .clear], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: width * 1.25, height: height * 0.48)
-                        .rotationEffect(.degrees(-18))
-                        .offset(x: -width * 0.12, y: -height * 0.27)
-                        .blur(radius: 58)
-                    Ellipse()
-                        .fill(LinearGradient(colors: [Color(red: 0.12, green: 0.82, blue: 0.78).opacity(0.48), Color(red: 0.22, green: 0.42, blue: 1.0).opacity(0.46), .clear], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: width * 1.1, height: height * 0.38)
-                        .rotationEffect(.degrees(22))
-                        .offset(x: width * 0.20, y: height * 0.13)
-                        .blur(radius: 64)
-                    Ellipse()
-                        .fill(LinearGradient(colors: [Color(red: 0.88, green: 0.30, blue: 0.79).opacity(0.34), .clear], startPoint: .top, endPoint: .bottom))
-                        .frame(width: width * 0.72, height: height * 0.38)
-                        .rotationEffect(.degrees(-28))
-                        .offset(x: width * 0.27, y: -height * 0.23)
-                        .blur(radius: 68)
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .clipped()
-        }
-        .background(Color(red: 0.025, green: 0.02, blue: 0.08))
+        LinearGradient(
+            colors: [palette.bgTop, palette.bgBottom],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 }
 
-/// Explicit button colors keep controls legible in both light and dark system appearances.
 struct ReaderFilledButtonStyle: ButtonStyle {
     var isBlackTheme = false
     var isProminent = false
@@ -1600,27 +1667,16 @@ struct ReaderFilledButtonStyle: ButtonStyle {
     var foregroundColor: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        let accentFill = Color(red: 0.72, green: 0.61, blue: 0.37)
-        let fill = color ?? (isBlackTheme
-            ? (isProminent ? accentFill : Color(red: 0.145, green: 0.145, blue: 0.145))
-            : Color(red: 0.29, green: 0.37, blue: 0.90))
-        let text = foregroundColor ?? (isBlackTheme && isProminent
-            ? Color(red: 0.10, green: 0.10, blue: 0.10)
-            : (isBlackTheme ? Color(red: 0.93, green: 0.93, blue: 0.92) : .white))
+        let palette = ReaderThemePalette.palette(for: UserDefaults.standard.string(forKey: "readalongTheme") ?? ReaderThemeMode.warm.rawValue)
+        let fill = color ?? (isProminent ? palette.playButtonFill : palette.accent)
+        let text = foregroundColor ?? (isProminent ? palette.playButtonText : (palette.colorScheme == .dark ? palette.playButtonText : .white))
         configuration.label
             .fixedSize(horizontal: true, vertical: false)
-            .font(.system(size: isBlackTheme ? 13 : 14, weight: isBlackTheme ? .medium : .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(text)
-            .padding(.horizontal, isBlackTheme ? 13 : 14)
-            .padding(.vertical, 8)
-            .background(fill.opacity(configuration.isPressed ? 0.78 : 0.96), in: RoundedRectangle(cornerRadius: isBlackTheme ? 9 : 18, style: .continuous))
-            .overlay {
-                if isBlackTheme {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(isProminent ? accentFill.opacity(0.55) : Color.white.opacity(0.24), lineWidth: 1)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: isBlackTheme ? 9 : 18, style: .continuous))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(fill.opacity(configuration.isPressed ? 0.78 : 0.96), in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -1630,21 +1686,18 @@ struct ReaderOutlinedButtonStyle: ButtonStyle {
     var isBlackTheme = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let palette = ReaderThemePalette.palette(for: UserDefaults.standard.string(forKey: "readalongTheme") ?? ReaderThemeMode.warm.rawValue)
         configuration.label
             .fixedSize(horizontal: true, vertical: false)
-            .font(.system(size: isBlackTheme ? 13 : 14, weight: isBlackTheme ? .medium : .semibold))
-            .foregroundStyle(isBlackTheme ? Color(red: 0.90, green: 0.90, blue: 0.89) : ReaderTheme.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(isBlackTheme
-                        ? Color.white.opacity(configuration.isPressed ? 0.15 : 0.075)
-                        : ReaderTheme.primary.opacity(configuration.isPressed ? 0.22 : 0.12),
-                        in: RoundedRectangle(cornerRadius: isBlackTheme ? 9 : 18, style: .continuous))
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(palette.canvasText)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
+            .background(palette.hoverSurface.opacity(configuration.isPressed ? 1.5 : 1.0), in: Capsule())
             .overlay {
-                RoundedRectangle(cornerRadius: isBlackTheme ? 9 : 18, style: .continuous)
-                    .stroke(isBlackTheme ? Color.white.opacity(0.27) : ReaderTheme.primary.opacity(0.75), lineWidth: 1)
+                Capsule()
+                    .stroke(palette.capsuleBorder, lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: isBlackTheme ? 9 : 18, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

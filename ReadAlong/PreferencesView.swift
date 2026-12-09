@@ -294,12 +294,11 @@ struct PreferencesView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 8) {
-                            themeOption("极光渐变", mode: .classic)
-                            themeOption("黑色主题", mode: .black)
+                            ForEach(ReaderThemeMode.allCases, id: \.rawValue) { mode in
+                                themeOption(mode.title, mode: mode)
+                            }
                         }
-                        Text(themeMode == ReaderThemeMode.black.rawValue
-                             ? "纯黑画布、炭黑面板与低饱和文字强调。"
-                             : "紫蓝极光渐变背景、靛紫玻璃面板与荧光色强调。")
+                        Text(ReaderThemeMode.normalized(themeMode).description)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -394,12 +393,13 @@ struct PreferencesView: View {
     }
 
     private func themeOption(_ title: String, mode: ReaderThemeMode) -> some View {
-        let isSelected = themeMode == mode.rawValue
+        let palette = ReaderThemePalette.palette(for: themeMode)
+        let isSelected = ReaderThemeMode.normalized(themeMode) == mode
         return Button {
             themeMode = mode.rawValue
             ReaderTheme.setMode(mode.rawValue)
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.caption2.weight(.bold))
@@ -409,11 +409,11 @@ struct PreferencesView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 32)
-            .foregroundStyle(ReaderTheme.canvasText)
-            .background(isSelected ? ReaderTheme.primary.opacity(0.34) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .foregroundStyle(isSelected ? palette.canvasText : palette.secondaryText)
+            .background(isSelected ? palette.accent.opacity(0.18) : palette.hoverSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(isSelected ? ReaderTheme.primary : ReaderTheme.border, lineWidth: 1)
+                    .stroke(isSelected ? palette.accent.opacity(0.6) : palette.capsuleBorder, lineWidth: 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }

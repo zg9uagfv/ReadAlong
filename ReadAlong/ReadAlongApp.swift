@@ -16,8 +16,11 @@ struct ReadAlongApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .frame(minWidth: 680, minHeight: 560)
+                .frame(minWidth: 620, minHeight: 520)
         }
+#if os(macOS)
+        .windowStyle(.hiddenTitleBar)
+#endif
     }
 }
 

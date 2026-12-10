@@ -2,8 +2,6 @@
 
 一个使用原生 SwiftUI 打造的英语伴读应用，同时支持 macOS 与 iPad。导入文章或音频后，可边听边读、逐句跟读，并获得逐词高亮、点词查义与本地中文翻译支持。
 
-![ReadAlong 主阅读界面](docs/images/reader-main.png)
-
 ## 功能图解
 
 ### 1. 沉浸阅读、大屏轻纸页卡片与悬浮播放胶囊
@@ -30,22 +28,33 @@
 
 ![最近阅读管理](docs/images/recent-articles.png)
 
-### 5. 原生 4 页签偏好设置
+### 5. 偏好设置
 
-#### 朗读语音与儿童模式
-- 支持「系统语音」（默认自动避开趣味音色并优先自然英语声音）、「ElevenLabs」（`eleven_flash_v2_5`）与「Deepgram」（Aura-2 预设及自定义模型 ID）；支持连续调速、直接输入倍率与儿童慢速模式词间停顿。
+在 macOS 阅读窗口按 `⌘,` 打开偏好设置。顶部的四个标签同时显示图标和名称，点击标签即可切换页面。
 
-![偏好设置 - 朗读语音](docs/images/preferences-speech.png)
+#### 朗读语音
 
-#### 内置 Core ML 本地高精度转写（macOS）
-- macOS 直接内置 `FluidAudio` + `Cohere Transcribe 2.0 Nano`（Core ML / Apple Neural Engine），开箱即用且完全离线，无需首次下载或 Python 运行时，原生输出逐词时间戳用于精准高亮；正文为空且转写中时在主阅读区居中展示大号转写状态卡。
+选择系统语音、ElevenLabs 或 Deepgram，按需要调节语速。使用系统语音时，可以选择美式或英式口音。开启儿童慢速模式后，可直接输入每个单词后的停顿秒数。听导入的音频时，切换到 TTS 即可按这个节奏跟读。
 
-![偏好设置 - 转写与音频](docs/images/preferences-transcription.png)
+![朗读语音页中的口音选择、语速和单词间停顿](docs/images/preferences-speech.png)
 
-#### 外观与阅读排版
-- 4×2 预览色块网格直观展示 8 套主题背景与高亮点缀色，并提供系统 / 衬线 / 圆体 / 等宽 4 种字体及字号实时预览。
+#### 转写与音频
 
-![偏好设置 - 外观排版](docs/images/preferences-appearance.png)
+在 Apple Silicon Mac 上，打开「使用内置 Core ML 高精度转写」后，应用会使用随包提供的 Cohere Transcribe 2.0 Nano 离线识别音频。模型返回逐词时间戳，播放原音时正文随之高亮。若本地转写失败，应用会尝试系统语音识别。
+
+![转写与音频页中的 Core ML 开关、模型名称和运行方式](docs/images/preferences-transcription.png)
+
+#### 外观排版
+
+从八套主题中选择阅读底色和高亮色，再选择系统、衬线、圆体或等宽字体。拖动字号滑块，可在下方例句中预览效果。
+
+![外观排版页中的主题色块、字体选择和字号预览](docs/images/preferences-appearance.png)
+
+#### 关于
+
+在「关于」查看当前版本、构建号和更新日志。图中为 ReadAlong 2.6（构建 1）。
+
+![关于页显示 ReadAlong 2.6 和各版本的更新记录](docs/images/preferences-about.png)
 
 > 点词查询使用在线词典与翻译服务，需要设备联网；查询结果会在本次运行期间缓存。
 

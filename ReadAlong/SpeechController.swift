@@ -33,27 +33,59 @@ struct EnglishVoiceOption: Identifiable, Hashable {
         return "\(name) · \(qualityName)"
     }
 
+    private static let noveltyVoiceNames: Set<String> = [
+        "Albert", "Bad News", "Bahh", "Bells", "Boing", "Bubbles", "Cellos",
+        "Eddy", "Flo", "Good News", "Grandma", "Grandpa", "Jester", "Junior",
+        "Kathy", "Organ", "Ralph", "Reed", "Rocko", "Sandy", "Shelley",
+        "Superstar", "Trinoids", "Whisper", "Wobble", "Zarvox"
+    ]
+
+    private static let preferredNaturalNames: [String] = [
+        "Samantha", "Alex", "Nicky", "Aaron", "Ava", "Allison", "Susan",
+        "Tom", "Zoe", "Daniel", "Serena", "Kate"
+    ]
+
     static func available(for accent: EnglishAccent) -> [EnglishVoiceOption] {
         AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language == accent.languageCode }
             .map { EnglishVoiceOption(identifier: $0.identifier, name: $0.name, language: $0.language, quality: $0.quality) }
-            .sorted {
-                if qualityRank($0.quality) != qualityRank($1.quality) {
-                    return qualityRank($0.quality) > qualityRank($1.quality)
-                }
-                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-            }
+            .sorted { compareVoices(nameA: $0.name, qualityA: $0.quality, nameB: $1.name, qualityB: $1.quality) }
     }
 
     static func preferred(for accent: EnglishAccent) -> AVSpeechSynthesisVoice? {
-        let voices = AVSpeechSynthesisVoice.speechVoices()
+        AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language == accent.languageCode }
-        return voices.max {
-            if qualityRank($0.quality) != qualityRank($1.quality) {
-                return qualityRank($0.quality) < qualityRank($1.quality)
-            }
-            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedDescending
+            .sorted { compareVoices(nameA: $0.name, qualityA: $0.quality, nameB: $1.name, qualityB: $1.quality) }
+            .first
+    }
+
+    private static func compareVoices(
+        nameA: String,
+        qualityA: AVSpeechSynthesisVoiceQuality,
+        nameB: String,
+        qualityB: AVSpeechSynthesisVoiceQuality
+    ) -> Bool {
+        if qualityRank(qualityA) != qualityRank(qualityB) {
+            return qualityRank(qualityA) > qualityRank(qualityB)
         }
+        let tierA = naturalnessTier(nameA)
+        let tierB = naturalnessTier(nameB)
+        if tierA != tierB {
+            return tierA > tierB
+        }
+        if tierA == 2,
+           let idxA = preferredNaturalNames.firstIndex(of: nameA),
+           let idxB = preferredNaturalNames.firstIndex(of: nameB),
+           idxA != idxB {
+            return idxA < idxB
+        }
+        return nameA.localizedCaseInsensitiveCompare(nameB) == .orderedAscending
+    }
+
+    private static func naturalnessTier(_ name: String) -> Int {
+        if preferredNaturalNames.contains(name) { return 2 }
+        if noveltyVoiceNames.contains(name) { return 0 }
+        return 1
     }
 
     private static func qualityRank(_ quality: AVSpeechSynthesisVoiceQuality) -> Int {

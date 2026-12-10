@@ -1,10 +1,16 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 #if canImport(Translation)
 import Translation
 #endif
 
 struct ContentView: View {
+    @Environment(\.displayScale) private var displayScale
     @StateObject private var speech = SpeechController()
     @StateObject private var audio = AudioPlaybackController()
     @StateObject private var localWhisperConfiguration = LocalWhisperConfiguration()
@@ -28,6 +34,7 @@ struct ContentView: View {
     @State private var isImporting = false
     @State private var errorMessage: String?
     @State private var isEditingText = true
+    @State private var importedFileName: String?
     @State private var audioTranscriptText = ""
     @State private var selectedWord: WordSelection?
     @State private var isScrubbingReadingProgress = false
@@ -37,6 +44,7 @@ struct ContentView: View {
     @State private var audioPlaybackRateInput = "1.0"
     @State private var recentArticles: [RecentArticle] = []
     @State private var isShowingLibrary = false
+    @State private var isConfirmingClearRecent = false
     @State private var isShowingQuickSettings = false
     @State private var isShowingPreferences = false
     @State private var isShowingSpeedPopover = false
@@ -48,6 +56,7 @@ struct ContentView: View {
     /// can stay for the progress tooltip; the footnote must not keep showing it.
     @State private var dismissedTranscriptionNotice: String?
     @AppStorage("showsChineseTranslation") private var showsChineseTranslation = false
+    @AppStorage("focusCurrentSentence") private var focusCurrentSentence = true
     @State private var chineseTranslations: [Int: String] = [:]
     @State private var isTranslating = false
     @State private var translationStatus = ""
@@ -57,6 +66,7 @@ struct ContentView: View {
     @State private var appleTranslationRequestID = UUID()
     @AppStorage("readalongTheme") private var themeMode = ReaderThemeMode.warm.rawValue
     @FocusState private var isAudioPlaybackRateFocused: Bool
+    @FocusState private var isEditorFocused: Bool
 
     private var palette: ReaderThemePalette {
         ReaderThemePalette.palette(for: themeMode)
@@ -73,6 +83,9 @@ struct ContentView: View {
                 return (fileName as NSString).deletingPathExtension
             }
         }
+        if let importedFileName, !importedFileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return importedFileName
+        }
         let firstLine = text
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -87,26 +100,30 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ReaderCanvasBackground(themeMode: themeMode)
-                .ignoresSafeArea()
+        GeometryReader { geometry in
+            let metrics = AdaptiveReaderMetrics(containerSize: geometry.size, displayScale: displayScale)
+            ZStack(alignment: .bottom) {
+                ReaderCanvasBackground(themeMode: themeMode)
+                    .ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                topBar
-                if isEditingText {
-                    editor
-                } else {
-                    readingView
+                VStack(spacing: 0) {
+                    topBar
+                    if isEditingText {
+                        editor(metrics: metrics)
+                    } else {
+                        readingView(metrics: metrics)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if showsPlaybackBar && !isEditingText {
+                    floatingPlaybackDock(metrics: metrics)
+                        .padding(.horizontal, metrics.dockHorizontalMargin)
+                        .padding(.bottom, metrics.dockBottomMargin)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if showsPlaybackBar && !isEditingText {
-                floatingPlaybackDock
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .onChange(of: accent) { _ in
             if !EnglishVoiceOption.available(for: accent).contains(where: { $0.identifier == selectedVoiceIdentifier }) {
@@ -192,6 +209,7 @@ struct ContentView: View {
         }
         .background {
             appleTranslationRunner
+            keyboardShortcutLayer
         }
         .fileImporter(
             isPresented: $isImporting,
@@ -234,29 +252,91 @@ struct ContentView: View {
         .preferredColorScheme(palette.colorScheme)
         .sheet(isPresented: $isShowingLibrary) {
             NavigationStack {
-                List(recentArticles) { item in
-                    Button {
-                        text = item.text
-                        pendingReadingWordIndex = Double(item.position)
-                        isEditingText = false
-                        isShowingLibrary = false
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title).lineLimit(1)
-                            Text("第 \(item.position + 1) 个词继续 · \(item.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                                .font(.caption).foregroundStyle(.secondary)
+                Group {
+                    if recentArticles.isEmpty {
+                        ContentUnavailableView(
+                            "暂无最近阅读",
+                            systemImage: "clock.arrow.circlepath",
+                            description: Text("阅读过的文章会自动保存在这里。")
+                        )
+                    } else {
+                        List {
+                            ForEach(recentArticles) { item in
+                                HStack(spacing: 12) {
+                                    Button {
+                                        importedFileName = nil
+                                        text = item.text
+                                        pendingReadingWordIndex = Double(item.position)
+                                        isEditingText = false
+                                        isShowingLibrary = false
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(item.title).lineLimit(1)
+                                            Text("第 \(item.position + 1) 个词继续 · \(item.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button(role: .destructive) {
+                                        deleteRecentArticle(id: item.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 28, height: 28)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("删除此条记录")
+                                    .accessibilityLabel("删除 \(item.title)")
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        deleteRecentArticle(id: item.id)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
+                                }
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        deleteRecentArticle(id: item.id)
+                                    } label: {
+                                        Label("删除此条记录", systemImage: "trash")
+                                    }
+                                }
+                            }
+                            .onDelete { offsets in
+                                deleteRecentArticles(at: offsets)
+                            }
                         }
                     }
-                    .buttonStyle(.plain)
                 }
                 .navigationTitle("最近阅读")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("关闭") { isShowingLibrary = false }
                     }
+                    ToolbarItem(placement: .destructiveAction) {
+                        Button("清空", role: .destructive) {
+                            isConfirmingClearRecent = true
+                        }
+                        .disabled(recentArticles.isEmpty)
+                    }
+                }
+                .alert("清空最近阅读", isPresented: $isConfirmingClearRecent) {
+                    Button("取消", role: .cancel) {}
+                    Button("清空全部", role: .destructive) {
+                        clearAllRecentArticles()
+                    }
+                } message: {
+                    Text("确定要删除全部 \(recentArticles.count) 条最近阅读记录吗？此操作无法撤销。")
                 }
             }
-            .frame(minWidth: 420, minHeight: 360)
+            .frame(minWidth: 460, minHeight: 380)
             .preferredColorScheme(palette.colorScheme)
         }
         .sheet(isPresented: $isShowingPreferences) {
@@ -312,20 +392,27 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                Button {
+                    isEditingText = true
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(palette.mutedText)
+                        .frame(width: 30, height: 30)
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("编辑文本")
             }
 
             Menu {
-                Button {
-                    if isEditingText {
-                        text = EnglishTextFormatter.formatArticle(text)
-                    }
-                    isEditingText.toggle()
-                } label: {
-                    Label(isEditingText ? "进入阅读" : "编辑文本", systemImage: isEditingText ? "book" : "square.and.pencil")
-                }
-
                 Button { isImporting = true } label: {
                     Label("导入文件或音频…", systemImage: "doc.badge.plus")
+                }
+
+                Button(action: pasteFromClipboard) {
+                    Label("从剪贴板粘贴", systemImage: "doc.on.clipboard")
                 }
 
                 Button {
@@ -334,14 +421,8 @@ struct ContentView: View {
                     Label("自动排版", systemImage: "text.alignleft")
                 }
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                Divider()
-
-                Button { isShowingLibrary = true } label: {
-                    Label("最近阅读", systemImage: "clock.arrow.circlepath")
-                }
             } label: {
-                Image(systemName: isEditingText ? "doc.badge.plus" : "square.and.pencil")
+                Image(systemName: "doc.badge.plus")
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(palette.mutedText)
                     .frame(width: 30, height: 30)
@@ -350,7 +431,19 @@ struct ContentView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("编辑文本或导入文件")
+            .help("导入文件、粘贴或排版")
+
+            Button {
+                isShowingLibrary = true
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(palette.mutedText)
+                    .frame(width: 30, height: 30)
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .help("最近阅读")
 
             Button(action: toggleChineseTranslation) {
                 Text("译")
@@ -484,6 +577,9 @@ struct ContentView: View {
 
                 Toggle("儿童慢速模式", isOn: $childMode)
                     .font(.callout)
+
+                Toggle("聚焦当前句", isOn: $focusCurrentSentence)
+                    .font(.callout)
             }
 
             Divider()
@@ -509,44 +605,60 @@ struct ContentView: View {
         .preferredColorScheme(palette.colorScheme)
     }
 
-    private var editor: some View {
+    private func editor(metrics: AdaptiveReaderMetrics) -> some View {
         ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .font(.system(size: fontSize, design: fontStyle.design))
                 .foregroundStyle(palette.canvasText)
                 .lineSpacing(max(6, fontSize * 0.32))
-                .padding(.horizontal, 24)
+                .padding(.horizontal, metrics.contentHorizontalPadding)
                 .padding(.vertical, 20)
                 .scrollContentBackground(.hidden)
-                .frame(maxWidth: 660, maxHeight: .infinity)
+                .focused($isEditorFocused)
+                .frame(maxWidth: metrics.contentMaxWidth, maxHeight: .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("开始一段英语阅读")
-                        .font(.system(size: 22, weight: .semibold, design: fontStyle.design))
-                        .foregroundStyle(palette.canvasText)
-                    Text("粘贴英文内容，或点击右上角导入文本与音频文件。")
-                        .font(.callout)
-                        .foregroundStyle(palette.secondaryText)
-                    Button {
-                        isImporting = true
-                    } label: {
-                        Label("导入文件或音频", systemImage: "doc.badge.plus")
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(palette.accent)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(palette.accent.opacity(0.12), in: Capsule())
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("开始一段英语阅读")
+                            .font(.system(size: 22, weight: .semibold, design: fontStyle.design))
+                            .foregroundStyle(palette.canvasText)
+                        Text("点击此处直接输入或粘贴英文，或导入文本与音频文件。")
+                            .font(.callout)
+                            .foregroundStyle(palette.secondaryText)
                     }
-                    .buttonStyle(.plain)
+                    .allowsHitTesting(false)
+
+                    HStack(spacing: 10) {
+                        Button {
+                            isImporting = true
+                        } label: {
+                            Label("导入文件或音频", systemImage: "doc.badge.plus")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(palette.accent)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(palette.accent.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: pasteFromClipboard) {
+                            Label("从剪贴板粘贴", systemImage: "doc.on.clipboard")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(palette.canvasText)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(palette.hoverSurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     .padding(.top, 4)
                 }
-                .padding(.horizontal, 30)
+                .padding(.horizontal, metrics.contentHorizontalPadding + 6)
                 .padding(.top, 26)
-                .frame(maxWidth: 660, alignment: .leading)
+                .frame(maxWidth: metrics.contentMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .top)
-                .allowsHitTesting(true)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -559,25 +671,105 @@ struct ContentView: View {
         }
     }
 
-    private var readingView: some View {
+    private func readingView(metrics: AdaptiveReaderMetrics) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                readingContent
+                readingContent(metrics: metrics)
             }
-            .onChange(of: activeSpokenWordIndex) { index in
-                guard let index else { return }
-                guard index % 12 == 0 || readingSentences.contains(where: { $0.wordOffset == index }) else { return }
+            .onChange(of: activeSentenceIndex) { sentenceIdx in
+                guard let sentenceIdx else { return }
                 withAnimation(.easeInOut(duration: 0.30)) {
-                    proxy.scrollTo("spoken-word-\(index)", anchor: .center)
+                    proxy.scrollTo("sentence-\(sentenceIdx)", anchor: .center)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func documentHeaderView(metrics: AdaptiveReaderMetrics) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(documentTitle)
+                .font(.system(size: min(32, fontSize + metrics.titleSizeDelta), weight: .semibold, design: fontStyle.design))
+                .foregroundStyle(palette.canvasText)
+                .lineLimit(2)
+
+            HStack(spacing: 8) {
+                Label(
+                    audio.hasAudio ? "音频伴读" : "文本阅读",
+                    systemImage: audio.hasAudio ? "waveform" : "doc.text"
+                )
+                Text("·")
+                if audio.hasAudio && audio.duration > 0 {
+                    Text(audio.formattedTime(audio.duration))
+                        .monospacedDigit()
+                } else {
+                    Text("约 \(formattedEstimatedTime(estimatedTotalTTSSeconds))")
+                        .monospacedDigit()
+                }
+                if wordCount > 0 {
+                    Text("·")
+                    Text("\(wordCount) 词")
+                        .monospacedDigit()
+                }
+            }
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(palette.mutedText)
+
+            Divider()
+                .opacity(0.45)
+                .padding(.top, 6)
+        }
+        .padding(.leading, metrics.sentenceGutterWidth)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 4)
+    }
+
+    private func transcribingPlaceholderCard(metrics: AdaptiveReaderMetrics) -> some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .controlSize(.large)
+                .tint(palette.accent)
+
+            VStack(spacing: 6) {
+                Text("正在本地转写《\(documentTitle)》…")
+                    .font(.system(size: 18, weight: .semibold, design: fontStyle.design))
+                    .foregroundStyle(palette.canvasText)
+                    .multilineTextAlignment(.center)
+                Text(audio.transcriptionStatus ?? "正在使用内置 Core ML 模型识别文字与逐词时间戳")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button {
+                cancelAudioTranscription()
+            } label: {
+                Label("停止转写", systemImage: "stop.circle")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(palette.accent)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(palette.accent.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+        }
+        .padding(32)
+        .frame(maxWidth: min(520, metrics.contentMaxWidth))
+        .background(palette.capsuleSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(palette.capsuleBorder, lineWidth: 1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 380)
+        .padding(.horizontal, metrics.contentHorizontalPadding)
+    }
+
     @ViewBuilder
-    private var readingContent: some View {
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    private func readingContent(metrics: AdaptiveReaderMetrics) -> some View {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && audio.isTranscribing {
+            transcribingPlaceholderCard(metrics: metrics)
+        } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             VStack(spacing: 18) {
                 Image(systemName: "text.book.closed")
                     .font(.system(size: 38, weight: .ultraLight))
@@ -618,40 +810,62 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 380)
         } else {
-            let focusedSentence = activeSentenceIndex
+            let focusedSentence = focusCurrentSentence ? activeSentenceIndex : nil
             LazyVStack(alignment: .leading, spacing: max(20, fontSize * 0.95)) {
+                documentHeaderView(metrics: metrics)
+
                 ForEach(readingSentences.indices, id: \.self) { sentenceIndex in
                     let sentence = readingSentences[sentenceIndex]
                     let tokens = sentence.tokens
                     let isFocused = focusedSentence == nil || focusedSentence == sentenceIndex
                     let isHovered = hoveredSentenceIndex == sentenceIndex
-                    let sentenceOpacity: Double = isFocused ? 1.0 : (isHovered ? 0.82 : 0.36)
+                    let isActiveSentence = activeSentenceIndex == sentenceIndex
+                    let sentenceOpacity: Double = isFocused ? 1.0 : (isHovered ? 0.86 : 0.50)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        WrappingLayout(spacing: max(3, fontSize * 0.14)) {
-                            ForEach(tokens.indices, id: \.self) { tokenIndex in
-                                readingTokenView(
-                                    tokens[tokenIndex],
-                                    id: "\(sentenceIndex)-\(tokenIndex)",
-                                    wordIndex: sentence.wordOffset + tokenIndex,
-                                    isSentenceStart: tokenIndex == 0,
-                                    isTitleSentence: sentenceIndex == 0 && tokens.count <= 8
+                    HStack(alignment: .firstTextBaseline, spacing: metrics.sentenceGutterSpacing) {
+                        Button {
+                            readSentenceFromStart(at: sentence.wordOffset)
+                        } label: {
+                            Image(systemName: isActiveSentence && isActivelyPlaying ? "speaker.wave.2.fill" : "play.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(isActiveSentence ? palette.accent : palette.mutedText)
+                                .frame(width: metrics.sentenceButtonSize, height: metrics.sentenceButtonSize)
+                                .background(
+                                    (isHovered || isActiveSentence) ? palette.hoverSurface : Color.clear,
+                                    in: Circle()
                                 )
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(isHovered || isActiveSentence ? 1.0 : 0.0)
+                        .help("从本句开始朗读")
+                        .accessibilityLabel("从第 \(sentenceIndex + 1) 句开始朗读")
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            WrappingLayout(spacing: max(3, fontSize * 0.14)) {
+                                ForEach(tokens.indices, id: \.self) { tokenIndex in
+                                    readingTokenView(
+                                        tokens[tokenIndex],
+                                        id: "\(sentenceIndex)-\(tokenIndex)",
+                                        wordIndex: sentence.wordOffset + tokenIndex,
+                                        sentenceStartOffset: sentence.wordOffset
+                                    )
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if showsChineseTranslation, let translation = chineseTranslations[sentenceIndex] {
+                                Text(translation)
+                                    .font(.system(size: max(13.5, fontSize * 0.64), design: .default))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .lineSpacing(3)
+                                    .textSelection(.enabled)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-
-                        if showsChineseTranslation, let translation = chineseTranslations[sentenceIndex] {
-                            Text(translation)
-                                .font(.system(size: max(13.5, fontSize * 0.64), design: .default))
-                                .foregroundStyle(palette.secondaryText)
-                                .lineSpacing(3)
-                                .textSelection(.enabled)
-                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id("sentence-\(sentenceIndex)")
                     .opacity(sentenceOpacity)
-                    .animation(.easeInOut(duration: 0.26), value: sentenceOpacity)
+                    .animation(.easeInOut(duration: 0.24), value: sentenceOpacity)
                     .onHover { hovering in
                         if hovering {
                             hoveredSentenceIndex = sentenceIndex
@@ -684,10 +898,10 @@ struct ContentView: View {
                     .padding(.top, 4)
                 }
             }
-            .padding(.top, 28)
-            .padding(.bottom, 116)
-            .padding(.horizontal, 36)
-            .frame(maxWidth: 620, alignment: .leading)
+            .padding(.top, metrics.contentTopPadding)
+            .padding(.bottom, metrics.contentBottomPadding)
+            .padding(.horizontal, metrics.contentHorizontalPadding)
+            .frame(maxWidth: metrics.contentMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
     }
@@ -696,15 +910,13 @@ struct ContentView: View {
         _ token: ReadingToken,
         id: String,
         wordIndex: Int,
-        isSentenceStart: Bool,
-        isTitleSentence: Bool = false
+        sentenceStartOffset: Int
     ) -> some View {
         let word = token.lookupWord
         let isCurrentlySpoken = activeSpokenWordIndex == wordIndex
         let isUserHighlighted = highlightedTokens.contains(id)
-        let effectiveFontSize = isTitleSentence ? min(32, fontSize + 4) : fontSize
         return Text(token.display)
-            .font(.system(size: effectiveFontSize, weight: isTitleSentence ? .semibold : .regular, design: fontStyle.design))
+            .font(.system(size: fontSize, weight: .regular, design: fontStyle.design))
             .foregroundStyle(isCurrentlySpoken ? palette.currentWordText : palette.canvasText)
             .padding(.horizontal, 3)
             .padding(.vertical, 1)
@@ -717,45 +929,40 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.16), value: isCurrentlySpoken)
             .id("spoken-word-\(wordIndex)")
             .contentShape(Rectangle())
-            .gesture(
-                TapGesture(count: 2)
-                    .exclusively(before: TapGesture(count: 1))
-                    .onEnded { gesture in
-                        switch gesture {
-                        case .first(_):
-                            // 双击始终是查词，包括句首的第一个单词。
-                            guard let word else { return }
-                            selectedWord = WordSelection(id: id, word: word)
-                        case .second(_):
-                            // 单击句首：从本句开头朗读并同步进度条；
-                            // 单击其他单词：切换高亮。
-                            if isSentenceStart {
-                                readSentenceFromStart(at: wordIndex)
-                            } else {
-                                guard word != nil else { return }
-                                if highlightedTokens.contains(id) {
-                                    highlightedTokens.remove(id)
-                                } else {
-                                    highlightedTokens.insert(id)
-                                }
-                            }
-                        }
+            .onTapGesture {
+                guard let word else { return }
+                selectedWord = WordSelection(id: id, word: word)
+            }
+            .contextMenu {
+                if let word {
+                    Button {
+                        selectedWord = WordSelection(id: id, word: word)
+                    } label: {
+                        Label("查询词义", systemImage: "character.book.closed")
                     }
-            )
+                    Button {
+                        if highlightedTokens.contains(id) {
+                            highlightedTokens.remove(id)
+                        } else {
+                            highlightedTokens.insert(id)
+                        }
+                    } label: {
+                        Label(isUserHighlighted ? "取消高亮" : "高亮标记", systemImage: isUserHighlighted ? "highlighter" : "highlighter")
+                    }
+                    Divider()
+                }
+                Button {
+                    readSentenceFromStart(at: sentenceStartOffset)
+                } label: {
+                    Label("从本句开始朗读", systemImage: "play.fill")
+                }
+            }
             .popover(item: wordSelectionBinding(for: id), arrowEdge: .bottom) { selection in
                 WordDetailView(word: selection.word, accent: accent) {
                     speech.speakWord(selection.word, accent: accent, voiceIdentifier: selectedVoice, elevenLabsSettings: elevenLabsSettings, deepgramSettings: deepgramSettings)
                 }
             }
-            .help(tokenHelp(isSentenceStart: isSentenceStart, canLookUp: word != nil))
-    }
-
-    private func tokenHelp(isSentenceStart: Bool, canLookUp: Bool) -> String {
-        guard canLookUp || isSentenceStart else { return "" }
-        if isSentenceStart {
-            return canLookUp ? "单击从本句开头朗读，双击查看音标和词义" : "单击从本句开头朗读"
-        }
-        return "双击查看音标和词义，单击高亮"
+            .help(word != nil ? "单击查看音标和词义，右键高亮或从本句朗读" : "")
     }
 
     /// 单击句首单词：从该句的第一个词开始（或跳转继续）朗读，并把进度条同步到句首。
@@ -802,7 +1009,7 @@ struct ContentView: View {
         audio.hasAudio && !usesTTSForAudio
     }
 
-    private var floatingPlaybackDock: some View {
+    private func floatingPlaybackDock(metrics: AdaptiveReaderMetrics) -> some View {
         VStack(spacing: 8) {
             if audio.isTranscribing {
                 transcriptionStatusPill
@@ -845,17 +1052,35 @@ struct ContentView: View {
                     intensiveListeningMenu
                 }
 
+                if audio.hasAudio && !audio.isTranscribing && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button {
+                        usesTTSForAudio.toggle()
+                    } label: {
+                        Text(usesTTSForAudio ? "TTS" : "原音")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(usesTTSForAudio ? palette.accent : palette.mutedText)
+                            .padding(.horizontal, 8)
+                            .frame(height: 26)
+                            .background(
+                                usesTTSForAudio ? palette.accent.opacity(0.14) : palette.hoverSurface,
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help(usesTTSForAudio ? "当前为 TTS 朗读，点击切换回原音频" : "当前为原音频，点击切换为 TTS 朗读")
+                }
+
                 speedPillButton
             }
             .padding(.leading, 8)
             .padding(.trailing, 12)
-            .frame(height: 52)
-            .frame(maxWidth: 440)
+            .frame(height: metrics.dockHeight)
+            .frame(maxWidth: metrics.dockMaxWidth)
             .background(.ultraThinMaterial, in: Capsule())
             .background(palette.capsuleSurface, in: Capsule())
             .overlay {
                 Capsule()
-                    .stroke(palette.capsuleBorder, lineWidth: 1)
+                    .stroke(palette.capsuleBorder, lineWidth: metrics.hairlineWidth)
             }
             .shadow(color: palette.capsuleShadow, radius: 18, y: 8)
         }
@@ -890,10 +1115,10 @@ struct ContentView: View {
 
     private var capsuleProgressScrubber: some View {
         HStack(spacing: 8) {
-            Text(usesOriginalAudio ? audio.formattedTime(audio.currentTime) : "\(readingCompletedWordCount)")
+            Text(usesOriginalAudio ? audio.formattedTime(audio.currentTime) : formattedEstimatedTime(estimatedElapsedTTSSeconds))
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(palette.mutedText)
-                .frame(minWidth: usesOriginalAudio ? 34 : 20, alignment: .trailing)
+                .frame(minWidth: 38, alignment: .trailing)
 
             Group {
                 if usesOriginalAudio {
@@ -905,12 +1130,13 @@ struct ContentView: View {
             .controlSize(.mini)
             .tint(palette.accent)
 
-            Text(usesOriginalAudio ? audio.formattedTime(audio.duration) : "\(wordCount)")
+            Text(usesOriginalAudio ? audio.formattedTime(audio.duration) : "~\(formattedEstimatedTime(estimatedTotalTTSSeconds))")
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(palette.mutedText)
-                .frame(minWidth: usesOriginalAudio ? 34 : 20, alignment: .leading)
+                .frame(minWidth: 42, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
+        .help(usesOriginalAudio ? "音频播放进度" : "按当前语速估算时长（第 \(readingCompletedWordCount) / \(wordCount) 词）")
     }
 
     private var speedPillButton: some View {
@@ -969,6 +1195,87 @@ struct ContentView: View {
             max(0, speech.isSpeaking ? (activeSpokenWordIndex ?? -1) + 1 : Int(pendingReadingWordIndex.rounded())),
             wordCount
         )
+    }
+
+    private var estimatedSecondsPerWord: Double {
+        let rateMultiplier = max(0.35, speed / 0.45)
+        let baseSecondsPerWord = 0.40 / rateMultiplier
+        return childMode ? (baseSecondsPerWord + wordPause) : baseSecondsPerWord
+    }
+
+    private var estimatedTotalTTSSeconds: Double {
+        Double(wordCount) * estimatedSecondsPerWord
+    }
+
+    private var estimatedElapsedTTSSeconds: Double {
+        Double(readingCompletedWordCount) * estimatedSecondsPerWord
+    }
+
+    private func formattedEstimatedTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    private func pasteFromClipboard() {
+        let pasted: String?
+#if os(macOS)
+        pasted = NSPasteboard.general.string(forType: .string)
+#elseif canImport(UIKit)
+        pasted = UIPasteboard.general.string
+#else
+        pasted = nil
+#endif
+        guard let pasted, !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "剪贴板中没有可粘贴的文本。"
+            return
+        }
+        importedFileName = nil
+        discardLoopSelection()
+        audio.unload()
+        speech.stop()
+        text = EnglishTextFormatter.formatArticle(pasted)
+        isEditingText = false
+    }
+
+    private func togglePrimaryPlayback() {
+        if usesOriginalAudio {
+            audio.togglePlayback()
+        } else if speech.isSpeaking {
+            speech.togglePause()
+        } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if audio.hasAudio { audio.pause() }
+            isEditingText = false
+            startTextReading()
+        }
+    }
+
+    private func stepSentence(by delta: Int) {
+        guard !readingSentences.isEmpty else { return }
+        let current = activeSentenceIndex ?? readingSentences.lastIndex(where: { $0.wordOffset <= readingCompletedWordCount }) ?? 0
+        let target = min(max(0, current + delta), readingSentences.count - 1)
+        readSentenceFromStart(at: readingSentences[target].wordOffset)
+    }
+
+    @ViewBuilder
+    private var keyboardShortcutLayer: some View {
+        Group {
+            Button("") { isShowingPreferences = true }
+                .keyboardShortcut(",", modifiers: .command)
+
+            if !isEditingText && !isAudioPlaybackRateFocused && !isShowingPreferences && !isShowingLibrary {
+                Button("") { togglePrimaryPlayback() }
+                    .keyboardShortcut(.space, modifiers: [])
+                Button("") { stepSentence(by: -1) }
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                Button("") { stepSentence(by: 1) }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+            }
+        }
+        .labelsHidden()
+        .opacity(0.001)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 
     private var readingProgressMaximumIndex: Int {
@@ -1110,24 +1417,25 @@ struct ContentView: View {
     }
 
     private var transcriptionStatusPill: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             ProgressView()
                 .controlSize(.small)
+                .tint(palette.accent)
             Text(audio.transcriptionStatus ?? "正在识别音频文本…")
-                .font(.caption)
-                .foregroundStyle(palette.secondaryText)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(palette.canvasText)
                 .lineLimit(1)
             Button("停止") { cancelAudioTranscription() }
                 .buttonStyle(.borderless)
-                .font(.caption.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(palette.accent)
                 .accessibilityLabel("停止音频识别")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .background(.ultraThinMaterial, in: Capsule())
         .background(palette.capsuleSurface, in: Capsule())
-        .overlay { Capsule().stroke(palette.capsuleBorder, lineWidth: 1) }
+        .overlay { Capsule().stroke(palette.accent.opacity(0.35), lineWidth: 1) }
     }
 
     /// Failure and other finished recognition messages. Hidden once dismissed or after a few seconds.
@@ -1139,19 +1447,19 @@ struct ContentView: View {
     }
 
     private func transcriptionNoticePill(_ notice: String) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text(notice)
-                .font(.caption)
-                .foregroundStyle(palette.secondaryText)
+                .font(.callout)
+                .foregroundStyle(palette.canvasText)
                 .lineLimit(1)
             Button("好") { dismissedTranscriptionNotice = notice }
                 .buttonStyle(.borderless)
-                .font(.caption.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(palette.accent)
                 .accessibilityLabel("关闭识别状态")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .background(.ultraThinMaterial, in: Capsule())
         .background(palette.capsuleSurface, in: Capsule())
         .overlay { Capsule().stroke(palette.capsuleBorder, lineWidth: 1) }
@@ -1299,6 +1607,29 @@ struct ContentView: View {
         }
     }
 
+    private func persistRecentArticles() {
+        if recentArticles.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "recentReadingArticles")
+        } else if let data = try? JSONEncoder().encode(recentArticles) {
+            UserDefaults.standard.set(data, forKey: "recentReadingArticles")
+        }
+    }
+
+    private func deleteRecentArticle(id: String) {
+        recentArticles.removeAll { $0.id == id }
+        persistRecentArticles()
+    }
+
+    private func deleteRecentArticles(at offsets: IndexSet) {
+        recentArticles.remove(atOffsets: offsets)
+        persistRecentArticles()
+    }
+
+    private func clearAllRecentArticles() {
+        recentArticles.removeAll()
+        persistRecentArticles()
+    }
+
     private var activeSpokenWordIndex: Int? {
         if speech.isSpeaking { return speech.currentSpokenWordIndex }
         return audio.hasAudio && !usesTTSForAudio ? audio.currentSpokenWordIndex : nil
@@ -1381,6 +1712,7 @@ struct ContentView: View {
             let contentType = resourceValues.contentType ?? UTType(filenameExtension: url.pathExtension)
             let fileExtension = url.pathExtension.lowercased()
             if contentType?.conforms(to: .audio) == true {
+                importedFileName = nil
                 usesTTSForAudio = false
                 isEditingText = false
                 audioTranscriptText = ""
@@ -1420,6 +1752,7 @@ struct ContentView: View {
                 } else {
                     throw CocoaError(.fileReadInapplicableStringEncoding)
                 }
+                importedFileName = url.deletingPathExtension().lastPathComponent
                 discardLoopSelection()
                 audio.unload()
                 speech.stop()
@@ -1741,4 +2074,97 @@ private struct RecentArticle: Identifiable, Codable {
     let text: String
     let position: Int
     let updatedAt: Date
+}
+
+private struct AdaptiveReaderMetrics {
+    let containerSize: CGSize
+    let displayScale: CGFloat
+
+    var containerWidth: CGFloat { containerSize.width }
+    var containerHeight: CGFloat { containerSize.height }
+
+    /// Pixel-aligned 1-physical-pixel border on 1x (1.0pt), 2x Retina (0.5pt),
+    /// and 3x Super Retina (0.33pt) displays.
+    var hairlineWidth: CGFloat {
+        1.0 / max(1.0, displayScale)
+    }
+
+    /// Content column width scales across iPhone (<560), iPad (560-960),
+    /// 14-16" laptops & 1080p/2K (960-1440), and 27"+ 4K/5K displays (1440+).
+    /// On 1x non-Retina or dense scaled displays, keeps slightly tighter cap for legibility.
+    var contentMaxWidth: CGFloat {
+        let highResUpperCap: CGFloat = displayScale >= 2.0 ? 1420 : 1240
+        switch containerWidth {
+        case ..<560:
+            return containerWidth
+        case 560..<960:
+            return containerWidth * 0.88
+        case 960..<1440:
+            return containerWidth * 0.82
+        default:
+            return min(containerWidth * 0.78, highResUpperCap)
+        }
+    }
+
+    var contentHorizontalPadding: CGFloat {
+        switch containerWidth {
+        case ..<560: return 14
+        case 560..<960: return 28
+        case 960..<1440: return 40
+        default: return 52
+        }
+    }
+
+    var contentTopPadding: CGFloat {
+        if containerHeight < 620 { return 12 }
+        return containerWidth < 560 ? 16 : 24
+    }
+
+    var contentBottomPadding: CGFloat {
+        dockHeight + dockBottomMargin + (containerHeight < 620 ? 32 : 44)
+    }
+
+    var sentenceButtonSize: CGFloat {
+        containerWidth < 560 ? 20 : 22
+    }
+
+    var sentenceGutterSpacing: CGFloat {
+        containerWidth < 560 ? 6 : 8
+    }
+
+    var sentenceGutterWidth: CGFloat {
+        sentenceButtonSize + sentenceGutterSpacing
+    }
+
+    var titleSizeDelta: Double {
+        if containerWidth < 560 { return 3 }
+        if containerWidth >= 1440 { return 6 }
+        return 5
+    }
+
+    var dockHeight: CGFloat {
+        containerHeight < 620 ? 46 : 52
+    }
+
+    var dockMaxWidth: CGFloat {
+        switch containerWidth {
+        case ..<560:
+            return max(280, containerWidth - 24)
+        case 560..<960:
+            return min(containerWidth * 0.72, 520)
+        case 960..<1440:
+            return min(containerWidth * 0.50, 580)
+        default:
+            return min(containerWidth * 0.42, 660)
+        }
+    }
+
+    var dockHorizontalMargin: CGFloat {
+        containerWidth < 560 ? 12 : 20
+    }
+
+    var dockBottomMargin: CGFloat {
+        if containerHeight < 620 { return 12 }
+        return containerWidth < 560 ? 14 : 20
+    }
 }

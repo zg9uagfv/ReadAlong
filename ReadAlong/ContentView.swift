@@ -491,32 +491,52 @@ struct ContentView: View {
 
     private var quickSettingsPopover: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("外观")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("外观主题")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                HStack(spacing: 6) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     ForEach(ReaderThemeMode.allCases, id: \.rawValue) { mode in
                         let isSelected = ReaderThemeMode.normalized(themeMode) == mode
+                        let swatch = ReaderThemePalette.palette(for: mode.rawValue)
                         Button {
                             themeMode = mode.rawValue
                             ReaderTheme.setMode(mode.rawValue)
                         } label: {
-                            Text(mode.shortTitle)
-                                .font(.caption.weight(isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? palette.canvasText : .secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(
-                                    isSelected ? palette.accent.opacity(0.16) : palette.hoverSurface,
-                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .stroke(isSelected ? palette.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                            VStack(spacing: 4) {
+                                ZStack(alignment: .bottomTrailing) {
+                                    Circle()
+                                        .fill(swatch.bgTop)
+                                        .frame(width: 22, height: 22)
+                                        .overlay {
+                                            Circle()
+                                                .stroke(swatch.canvasText.opacity(0.22), lineWidth: 0.75)
+                                        }
+                                    Circle()
+                                        .fill(swatch.accent)
+                                        .frame(width: 8, height: 8)
+                                        .overlay {
+                                            Circle().stroke(swatch.bgTop, lineWidth: 1)
+                                        }
                                 }
+                                Text(mode.shortTitle)
+                                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? palette.canvasText : .secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(
+                                isSelected ? palette.accent.opacity(0.15) : palette.hoverSurface,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(isSelected ? palette.accent.opacity(0.55) : Color.clear, lineWidth: 1)
+                            }
                         }
                         .buttonStyle(.plain)
+                        .help(mode.title)
                     }
                 }
             }
@@ -601,7 +621,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
         }
         .padding(16)
-        .frame(width: 256)
+        .frame(width: 276)
         .preferredColorScheme(palette.colorScheme)
     }
 
@@ -1850,13 +1870,23 @@ private struct AppleTranslationRunner: View {
 enum ReaderThemeMode: String, CaseIterable {
     case warm
     case pure
+    case matcha
+    case sepia
     case midnight
+    case nord
+    case espresso
+    case oled
 
     var title: String {
         switch self {
         case .warm: return "温润纸感"
         case .pure: return "纯净极简白"
+        case .matcha: return "护眼豆沙绿"
+        case .sepia: return "复古书页"
         case .midnight: return "深空夜读"
+        case .nord: return "北欧冷灰"
+        case .espresso: return "暖咖书房"
+        case .oled: return "纯黑墨夜"
         }
     }
 
@@ -1864,7 +1894,12 @@ enum ReaderThemeMode: String, CaseIterable {
         switch self {
         case .warm: return "纸感"
         case .pure: return "纯白"
+        case .matcha: return "豆沙绿"
+        case .sepia: return "复古"
         case .midnight: return "深空"
+        case .nord: return "北欧"
+        case .espresso: return "暖咖"
+        case .oled: return "纯黑"
         }
     }
 
@@ -1872,7 +1907,12 @@ enum ReaderThemeMode: String, CaseIterable {
         switch self {
         case .warm: return "柔和暖米白纸面与温润暖光高亮，适合长时间专注阅读。"
         case .pure: return "干净通透的纯白画布与克制系统蓝点缀，清爽零干扰。"
+        case .matcha: return "低饱和淡青绿护眼底色搭配森林绿点缀，久读不易视觉疲劳。"
+        case .sepia: return "经典复古羊皮纸色调与温润棕墨文字，还原纸质书质感。"
         case .midnight: return "低饱和深石墨夜读画布与柔和薄荷高亮，保护夜间视力。"
+        case .nord: return "经典北欧冷灰蓝暗色与冰川蓝高亮，柔和克制、层次清晰。"
+        case .espresso: return "深烘焙暖褐暗底与琥珀金高亮，减少夜间蓝光刺激。"
+        case .oled: return "纯粹深黑背景与柔白文字，高对比度且更适合暗室与 OLED 屏幕。"
         }
     }
 
@@ -1945,6 +1985,44 @@ struct ReaderThemePalette {
                 playButtonText: Color.white,
                 hoverSurface: Color(red: 0.059, green: 0.090, blue: 0.165).opacity(0.055)
             )
+        case .matcha:
+            return ReaderThemePalette(
+                colorScheme: .light,
+                bgTop: Color(red: 0.933, green: 0.961, blue: 0.933),
+                bgBottom: Color(red: 0.890, green: 0.929, blue: 0.894),
+                canvasText: Color(red: 0.098, green: 0.149, blue: 0.114),
+                secondaryText: Color(red: 0.235, green: 0.341, blue: 0.267).opacity(0.82),
+                mutedText: Color(red: 0.235, green: 0.341, blue: 0.267).opacity(0.58),
+                accent: Color(red: 0.184, green: 0.498, blue: 0.322),
+                currentWordBackground: Color(red: 0.251, green: 0.635, blue: 0.412).opacity(0.22),
+                currentWordText: Color(red: 0.075, green: 0.294, blue: 0.173),
+                userHighlightBackground: Color(red: 0.855, green: 0.773, blue: 0.310).opacity(0.28),
+                capsuleSurface: Color(red: 0.961, green: 0.980, blue: 0.961).opacity(0.88),
+                capsuleBorder: Color(red: 0.118, green: 0.247, blue: 0.157).opacity(0.11),
+                capsuleShadow: Color(red: 0.098, green: 0.204, blue: 0.129).opacity(0.10),
+                playButtonFill: Color(red: 0.129, green: 0.259, blue: 0.180),
+                playButtonText: Color(red: 0.953, green: 0.980, blue: 0.957),
+                hoverSurface: Color(red: 0.129, green: 0.259, blue: 0.180).opacity(0.07)
+            )
+        case .sepia:
+            return ReaderThemePalette(
+                colorScheme: .light,
+                bgTop: Color(red: 0.957, green: 0.918, blue: 0.835),
+                bgBottom: Color(red: 0.918, green: 0.859, blue: 0.753),
+                canvasText: Color(red: 0.204, green: 0.145, blue: 0.086),
+                secondaryText: Color(red: 0.412, green: 0.314, blue: 0.212).opacity(0.84),
+                mutedText: Color(red: 0.412, green: 0.314, blue: 0.212).opacity(0.60),
+                accent: Color(red: 0.659, green: 0.322, blue: 0.122),
+                currentWordBackground: Color(red: 0.824, green: 0.541, blue: 0.220).opacity(0.28),
+                currentWordText: Color(red: 0.345, green: 0.141, blue: 0.020),
+                userHighlightBackground: Color(red: 0.878, green: 0.678, blue: 0.255).opacity(0.30),
+                capsuleSurface: Color(red: 0.976, green: 0.945, blue: 0.882).opacity(0.88),
+                capsuleBorder: Color(red: 0.294, green: 0.204, blue: 0.110).opacity(0.13),
+                capsuleShadow: Color(red: 0.247, green: 0.165, blue: 0.078).opacity(0.13),
+                playButtonFill: Color(red: 0.247, green: 0.169, blue: 0.098),
+                playButtonText: Color(red: 0.973, green: 0.937, blue: 0.871),
+                hoverSurface: Color(red: 0.247, green: 0.169, blue: 0.098).opacity(0.075)
+            )
         case .midnight:
             return ReaderThemePalette(
                 colorScheme: .dark,
@@ -1964,6 +2042,63 @@ struct ReaderThemePalette {
                 playButtonText: Color(red: 0.071, green: 0.078, blue: 0.094),
                 hoverSurface: Color.white.opacity(0.08)
             )
+        case .nord:
+            return ReaderThemePalette(
+                colorScheme: .dark,
+                bgTop: Color(red: 0.180, green: 0.204, blue: 0.251),
+                bgBottom: Color(red: 0.141, green: 0.161, blue: 0.200),
+                canvasText: Color(red: 0.925, green: 0.937, blue: 0.957),
+                secondaryText: Color(red: 0.729, green: 0.773, blue: 0.847).opacity(0.78),
+                mutedText: Color(red: 0.729, green: 0.773, blue: 0.847).opacity(0.55),
+                accent: Color(red: 0.533, green: 0.753, blue: 0.816),
+                currentWordBackground: Color(red: 0.533, green: 0.753, blue: 0.816).opacity(0.24),
+                currentWordText: Color(red: 0.761, green: 0.902, blue: 0.945),
+                userHighlightBackground: Color(red: 0.922, green: 0.796, blue: 0.545).opacity(0.24),
+                capsuleSurface: Color(red: 0.212, green: 0.239, blue: 0.294).opacity(0.88),
+                capsuleBorder: Color(red: 0.847, green: 0.871, blue: 0.914).opacity(0.12),
+                capsuleShadow: Color.black.opacity(0.42),
+                playButtonFill: Color(red: 0.533, green: 0.753, blue: 0.816),
+                playButtonText: Color(red: 0.118, green: 0.137, blue: 0.173),
+                hoverSurface: Color.white.opacity(0.08)
+            )
+        case .espresso:
+            return ReaderThemePalette(
+                colorScheme: .dark,
+                bgTop: Color(red: 0.122, green: 0.102, blue: 0.086),
+                bgBottom: Color(red: 0.090, green: 0.075, blue: 0.063),
+                canvasText: Color(red: 0.941, green: 0.902, blue: 0.847),
+                secondaryText: Color(red: 0.769, green: 0.690, blue: 0.600).opacity(0.78),
+                mutedText: Color(red: 0.769, green: 0.690, blue: 0.600).opacity(0.54),
+                accent: Color(red: 0.910, green: 0.659, blue: 0.365),
+                currentWordBackground: Color(red: 0.910, green: 0.659, blue: 0.365).opacity(0.24),
+                currentWordText: Color(red: 0.988, green: 0.835, blue: 0.620),
+                userHighlightBackground: Color(red: 0.859, green: 0.647, blue: 0.310).opacity(0.24),
+                capsuleSurface: Color(red: 0.157, green: 0.133, blue: 0.114).opacity(0.88),
+                capsuleBorder: Color(red: 0.941, green: 0.878, blue: 0.788).opacity(0.11),
+                capsuleShadow: Color.black.opacity(0.50),
+                playButtonFill: Color(red: 0.941, green: 0.902, blue: 0.847),
+                playButtonText: Color(red: 0.102, green: 0.082, blue: 0.067),
+                hoverSurface: Color(red: 0.941, green: 0.878, blue: 0.788).opacity(0.08)
+            )
+        case .oled:
+            return ReaderThemePalette(
+                colorScheme: .dark,
+                bgTop: Color.black,
+                bgBottom: Color(red: 0.031, green: 0.031, blue: 0.039),
+                canvasText: Color(red: 0.937, green: 0.941, blue: 0.953),
+                secondaryText: Color(red: 0.667, green: 0.678, blue: 0.710).opacity(0.80),
+                mutedText: Color(red: 0.667, green: 0.678, blue: 0.710).opacity(0.56),
+                accent: Color(red: 0.647, green: 0.706, blue: 0.988),
+                currentWordBackground: Color(red: 0.647, green: 0.706, blue: 0.988).opacity(0.24),
+                currentWordText: Color(red: 0.824, green: 0.859, blue: 1.0),
+                userHighlightBackground: Color(red: 0.953, green: 0.784, blue: 0.365).opacity(0.24),
+                capsuleSurface: Color(red: 0.075, green: 0.078, blue: 0.094).opacity(0.92),
+                capsuleBorder: Color.white.opacity(0.12),
+                capsuleShadow: Color.black.opacity(0.65),
+                playButtonFill: Color.white,
+                playButtonText: Color.black,
+                hoverSurface: Color.white.opacity(0.09)
+            )
         }
     }
 }
@@ -1978,7 +2113,7 @@ enum ReaderTheme {
     }
 
     static var isBlackTheme: Bool {
-        currentMode == .midnight
+        currentPalette.colorScheme == .dark
     }
 
     static func setMode(_ rawValue: String) {

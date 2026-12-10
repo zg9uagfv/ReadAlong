@@ -228,8 +228,8 @@ struct PreferencesView: View {
     private var appearanceTab: some View {
         Form {
             Section("界面主题") {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                         ForEach(ReaderThemeMode.allCases, id: \.rawValue) { mode in
                             themeOption(mode.title, mode: mode)
                         }
@@ -337,28 +337,46 @@ struct PreferencesView: View {
 
     private func themeOption(_ title: String, mode: ReaderThemeMode) -> some View {
         let palette = ReaderThemePalette.palette(for: themeMode)
+        let swatch = ReaderThemePalette.palette(for: mode.rawValue)
         let isSelected = ReaderThemeMode.normalized(themeMode) == mode
         return Button {
             themeMode = mode.rawValue
             ReaderTheme.setMode(mode.rawValue)
         } label: {
-            HStack(spacing: 5) {
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.caption2.weight(.bold))
+            VStack(spacing: 6) {
+                ZStack(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(swatch.bgTop)
+                        .frame(width: 24, height: 24)
+                        .overlay {
+                            Circle()
+                                .stroke(swatch.canvasText.opacity(0.24), lineWidth: 0.75)
+                        }
+                    Circle()
+                        .fill(swatch.accent)
+                        .frame(width: 9, height: 9)
+                        .overlay {
+                            Circle().stroke(swatch.bgTop, lineWidth: 1)
+                        }
                 }
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    Text(title)
+                        .font(.caption.weight(isSelected ? .semibold : .medium))
+                        .lineLimit(1)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 32)
+            .frame(maxWidth: .infinity, minHeight: 58)
             .foregroundStyle(isSelected ? palette.canvasText : palette.secondaryText)
-            .background(isSelected ? palette.accent.opacity(0.18) : palette.hoverSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .background(isSelected ? palette.accent.opacity(0.16) : palette.hoverSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(isSelected ? palette.accent.opacity(0.6) : palette.capsuleBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(isSelected ? palette.accent.opacity(0.65) : palette.capsuleBorder, lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
     }

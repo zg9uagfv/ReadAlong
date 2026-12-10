@@ -12,6 +12,25 @@ struct PreferencesView: View {
     @Binding var fontSize: Double
     @Binding var themeMode: String
     @State private var isUsingCustomDeepgramModel = false
+    @State private var selectedTab: PreferencesTab = .speech
+
+    private enum PreferencesTab: String, CaseIterable, Identifiable {
+        case speech = "朗读语音"
+        case transcription = "转写与音频"
+        case appearance = "外观排版"
+        case about = "关于"
+
+        var id: Self { self }
+
+        var systemImage: String {
+            switch self {
+            case .speech: return "speaker.wave.2"
+            case .transcription: return "waveform"
+            case .appearance: return "textformat.size"
+            case .about: return "info.circle"
+            }
+        }
+    }
 
     private let deepgramVoicePresets: [DeepgramVoicePreset] = [
         .init(id: "aura-2-thalia-en", name: "Thalia · 清晰、有活力"),
@@ -58,22 +77,57 @@ struct PreferencesView: View {
     }
 
     var body: some View {
-        TabView {
-            speechTab
-                .tabItem { Label("朗读语音", systemImage: "speaker.wave.2") }
-
-            transcriptionTab
-                .tabItem { Label("转写与音频", systemImage: "waveform") }
-
-            appearanceTab
-                .tabItem { Label("外观排版", systemImage: "textformat.size") }
-
-            aboutTab
-                .tabItem { Label("关于", systemImage: "info.circle") }
+        VStack(spacing: 0) {
+            tabBar
+            Divider()
+            Group {
+                switch selectedTab {
+                case .speech:
+                    speechTab
+                case .transcription:
+                    transcriptionTab
+                case .appearance:
+                    appearanceTab
+                case .about:
+                    aboutTab
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .font(.body)
         .tint(ReaderTheme.primary)
         .navigationTitle("偏好设置")
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 6) {
+            ForEach(PreferencesTab.allCases) { tab in
+                let isSelected = selectedTab == tab
+                Button {
+                    selectedTab = tab
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: tab.systemImage)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(tab.rawValue)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundStyle(isSelected ? ReaderTheme.primary : .secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        isSelected ? ReaderTheme.primary.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private var speechTab: some View {

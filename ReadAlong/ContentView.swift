@@ -898,6 +898,21 @@ struct ContentView: View {
                     .padding(.top, 4)
                 }
             }
+            .padding(.horizontal, metrics.usesPaperCard ? 40 : 0)
+            .padding(.vertical, metrics.usesPaperCard ? 32 : 0)
+            .background {
+                if metrics.usesPaperCard {
+                    RoundedRectangle(cornerRadius: metrics.paperCardCornerRadius, style: .continuous)
+                        .fill(palette.capsuleSurface.opacity(0.62))
+                        .shadow(color: palette.capsuleShadow.opacity(0.32), radius: 14, y: 4)
+                }
+            }
+            .overlay {
+                if metrics.usesPaperCard {
+                    RoundedRectangle(cornerRadius: metrics.paperCardCornerRadius, style: .continuous)
+                        .stroke(palette.capsuleBorder.opacity(0.75), lineWidth: metrics.hairlineWidth)
+                }
+            }
             .padding(.top, metrics.contentTopPadding)
             .padding(.bottom, metrics.contentBottomPadding)
             .padding(.horizontal, metrics.contentHorizontalPadding)
@@ -2140,6 +2155,16 @@ private struct AdaptiveReaderMetrics {
         if containerWidth < 560 { return 3 }
         if containerWidth >= 1440 { return 6 }
         return 5
+    }
+
+    /// Show a subtle paper-page card on laptop & desktop widths (>= 960pt);
+    /// drop the frame on phones and narrow iPad splits to maximize reading area.
+    var usesPaperCard: Bool {
+        containerWidth >= 960
+    }
+
+    var paperCardCornerRadius: CGFloat {
+        containerWidth >= 1440 ? 20 : 16
     }
 
     var dockHeight: CGFloat {

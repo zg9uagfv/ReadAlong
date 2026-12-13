@@ -6,20 +6,21 @@ struct WordDetailView: View {
     let speak: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var l10n = LocalizationManager.shared
     @State private var definition: WordDefinition?
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             content
-            .navigationTitle(accent.rawValue)
+            .navigationTitle(accent.title)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button(l10n.t("完成", "Done")) { dismiss() }
                 }
             }
         }
-        .frame(minWidth: 420, minHeight: 480)
+        .frame(minWidth: 440, minHeight: 480)
         .task(id: word) {
             do {
                 var result = try await DictionaryService.shared.lookup(word)
@@ -29,7 +30,10 @@ struct WordDetailView: View {
             } catch {
                 if let urlError = error as? URLError,
                    urlError.code == .timedOut || urlError.code == .cannotConnectToHost || urlError.code == .notConnectedToInternet {
-                    errorMessage = "在线词典连接超时。当前词典服务位于境外，请检查网络后重试。"
+                    errorMessage = l10n.t(
+                        "在线词典连接超时。当前词典服务位于境外，请检查网络后重试。",
+                        "Online dictionary request timed out. Please check your network connection and try again."
+                    )
                 } else {
                     errorMessage = error.localizedDescription
                 }
@@ -44,12 +48,13 @@ struct WordDetailView: View {
         } else if let errorMessage {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
-                Text("查询失败").font(.headline)
+                Text(l10n.t("查询失败", "Lookup Failed")).font(.headline)
                 Text(errorMessage).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .padding()
         } else {
-            ProgressView("正在查询 \(word)…")
+            ProgressView(l10n.t("正在查询 \(word)…", "Looking up \(word)…"))
         }
     }
 
@@ -57,15 +62,15 @@ struct WordDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 wordHeader(definition)
-                sectionTitle("英英释义")
+                sectionTitle(l10n.t("英英释义", "English Definitions"))
                 ForEach(definition.meanings) { meaning in
                     meaningView(meaning)
                 }
-                sectionTitle("英汉释义")
+                sectionTitle(l10n.t("英汉释义", "Chinese Definitions"))
                 Text(definition.chineseDefinition)
                     .font(.body)
                     .textSelection(.enabled)
-                Label("来源：\(definition.sourceName)", systemImage: "network")
+                Label(l10n.t("来源：\(definition.sourceName)", "Source: \(definition.sourceName)"), systemImage: "network")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -81,10 +86,10 @@ struct WordDetailView: View {
             }
             Spacer()
             Button(action: speak) {
-                Label("发音", systemImage: "speaker.wave.2.fill")
+                Label(l10n.t("发音", "Speak"), systemImage: "speaker.wave.2.fill")
             }
             .buttonStyle(ReaderFilledButtonStyle(isBlackTheme: ReaderTheme.isBlackTheme))
-            .accessibilityLabel("朗读单词")
+            .accessibilityLabel(l10n.t("朗读单词", "Speak word"))
         }
     }
 
@@ -96,7 +101,7 @@ struct WordDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !meaning.examples.isEmpty {
-                Text("例句")
+                Text(l10n.t("例句", "Examples"))
                     .font(.subheadline.weight(.semibold))
                     .padding(.top, 2)
                 ForEach(meaning.examples.indices, id: \.self) { index in

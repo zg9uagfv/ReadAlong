@@ -56,7 +56,7 @@ final class AudioPlaybackController: ObservableObject {
         duration = 0
         currentSpokenWordIndex = nil
         transcriptionText = ""
-        transcriptionStatus = shouldTranscribe ? "正在识别音频内容…" : nil
+        transcriptionStatus = shouldTranscribe ? L10n.t("正在识别音频内容…", "Transcribing audio…") : nil
         isTranscribing = shouldTranscribe
         canReadWhileTranscribing = false
         self.playbackRate = clampedPlaybackRate(playbackRate)
@@ -66,7 +66,7 @@ final class AudioPlaybackController: ObservableObject {
 
     func startSystemTranscription(url: URL, localeIdentifier: String) {
         cancelTranscription()
-        transcriptionStatus = "正在使用系统语音识别…"
+        transcriptionStatus = L10n.t("正在使用系统语音识别…", "Using system speech recognition…")
         isTranscribing = true
         canReadWhileTranscribing = false
         transcribe(url: url, localeIdentifier: localeIdentifier)
@@ -206,12 +206,12 @@ final class AudioPlaybackController: ObservableObject {
             let status = await Self.requestSpeechAuthorization()
             guard self.transcriptionRequestID == requestID, !Task.isCancelled else { return }
             guard status == .authorized else {
-                self.transcriptionStatus = "需要允许“语音识别”权限，才能显示音频文本。"
+                self.transcriptionStatus = L10n.t("需要允许“语音识别”权限，才能显示音频文本。", "Speech Recognition permission is required to show audio transcript.")
                 self.isTranscribing = false
                 return
             }
             guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)), recognizer.isAvailable else {
-                self.transcriptionStatus = "当前设备暂时无法进行音频识别。"
+                self.transcriptionStatus = L10n.t("当前设备暂时无法进行音频识别。", "Speech recognition is unavailable on this device.")
                 self.isTranscribing = false
                 return
             }
@@ -220,7 +220,7 @@ final class AudioPlaybackController: ObservableObject {
             let totalDuration = asset.duration.seconds
             guard self.transcriptionRequestID == requestID, !Task.isCancelled else { return }
             guard totalDuration.isFinite, totalDuration > 0 else {
-                self.transcriptionStatus = "无法读取音频时长。"
+                self.transcriptionStatus = L10n.t("无法读取音频时长。", "Unable to read audio duration.")
                 self.isTranscribing = false
                 return
             }
@@ -234,7 +234,10 @@ final class AudioPlaybackController: ObservableObject {
                     guard !Task.isCancelled else { return }
                     let start = Double(chunkIndex) * chunkLength
                     let length = min(chunkLength, totalDuration - start)
-                    self.transcriptionStatus = "正在识别第 \(chunkIndex + 1)/\(chunkCount) 段音频…"
+                    self.transcriptionStatus = L10n.t(
+                        "正在识别第 \(chunkIndex + 1)/\(chunkCount) 段音频…",
+                        "Transcribing segment \(chunkIndex + 1)/\(chunkCount)…"
+                    )
                     let chunkURL = try await self.exportChunk(from: asset, start: start, duration: length)
                     defer { try? FileManager.default.removeItem(at: chunkURL) }
                     try Task.checkCancellation()
@@ -254,7 +257,10 @@ final class AudioPlaybackController: ObservableObject {
                 self.isTranscribing = false
             } catch {
                 guard self.transcriptionRequestID == requestID, !(error is CancellationError), !Task.isCancelled else { return }
-                self.transcriptionStatus = "音频识别失败：\(error.localizedDescription)"
+                self.transcriptionStatus = L10n.t(
+                    "音频识别失败：\(error.localizedDescription)",
+                    "Audio transcription failed: \(error.localizedDescription)"
+                )
                 self.isTranscribing = false
             }
             if self.transcriptionRequestID == requestID { self.systemTranscriptionTask = nil }
@@ -421,8 +427,8 @@ private enum AudioTranscriptionError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .exportUnavailable: return "当前设备无法分段处理该音频。"
-        case .exportFailed: return "音频分段处理失败。"
+        case .exportUnavailable: return L10n.t("当前设备无法分段处理该音频。", "Unable to segment this audio file on this device.")
+        case .exportFailed: return L10n.t("音频分段处理失败。", "Audio segmentation failed.")
         }
     }
 }

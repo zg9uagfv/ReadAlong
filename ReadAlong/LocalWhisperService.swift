@@ -89,9 +89,9 @@ private enum LocalTranscriptionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            return "本地高精度转写仅适用于 macOS。"
+            return L10n.t("本地高精度转写仅适用于 macOS。", "Local high-accuracy transcription is only available on macOS.")
         case .missingBundledModel(let detail):
-            return "应用内置的本地转写模型不完整（缺少：\(detail)）。"
+            return L10n.t("应用内置的本地转写模型不完整（缺少：\(detail)）。", "Bundled local transcription model is incomplete (missing: \(detail)).")
         }
     }
 }

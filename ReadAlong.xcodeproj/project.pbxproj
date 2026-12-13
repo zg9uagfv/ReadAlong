@@ -20,6 +20,7 @@
 		A1000000000000000000000C /* ElevenLabsSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* ElevenLabsSpeech.swift */; };
 		A1000000000000000000000D /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000001 /* FluidAudio */; };
 		A1000000000000000000000E /* Models in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* Models */; };
+		A1000000000000000000000F /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* Localization.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +38,7 @@
 		A2000000000000000000000C /* LocalWhisperService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalWhisperService.swift; sourceTree = "<group>"; };
 		A2000000000000000000000D /* ElevenLabsSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsSpeech.swift; sourceTree = "<group>"; };
 		A2000000000000000000000E /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
+		A2000000000000000000000F /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -73,6 +75,7 @@
 				A2000000000000000000000C /* LocalWhisperService.swift */,
 				A2000000000000000000000D /* ElevenLabsSpeech.swift */,
 				A2000000000000000000000E /* Models */,
+				A2000000000000000000000F /* Localization.swift */,
 			);
 			path = ReadAlong;
 			sourceTree = "<group>";
@@ -155,6 +158,7 @@
 				A1000000000000000000000A /* AudioPlaybackController.swift in Sources */,
 				A1000000000000000000000B /* LocalWhisperService.swift in Sources */,
 				A1000000000000000000000C /* ElevenLabsSpeech.swift in Sources */,
+				A1000000000000000000000F /* Localization.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -23,9 +23,9 @@ enum DictionaryError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidWord: return "无效的英文单词"
-        case .notFound: return "词典中没有找到这个单词"
-        case .invalidResponse: return "词典服务暂时不可用，请稍后重试"
+        case .invalidWord: return L10n.t("无效的英文单词", "Invalid English word")
+        case .notFound: return L10n.t("词典中没有找到这个单词", "Word not found in dictionary")
+        case .invalidResponse: return L10n.t("词典服务暂时不可用，请稍后重试", "Dictionary service is temporarily unavailable. Please try again later.")
         }
     }
 }
@@ -67,7 +67,7 @@ actor DictionaryService {
             guard !snippets.isEmpty else { throw DictionaryError.notFound }
             return snippets.prefix(2).joined(separator: "\n\n")
         } catch {
-            return "Bing 暂未返回中文释义；请稍后重试。"
+            return L10n.t("Bing 暂未返回中文释义；请稍后重试。", "Bing did not return Chinese definitions yet; please try again later.")
         }
     }
 
@@ -90,7 +90,7 @@ actor DictionaryService {
         let phonetic = matches(#"class\s*=\s*[\"'][^\"']*\bPRON\b[^\"']*[\"'][^>]*>(.*?)</span>"#, in: html)
             .map(cleanHTML)
             .first
-            .map { "/\($0)/" } ?? "朗文未提供音标"
+            .map { "/\($0)/" } ?? L10n.t("朗文未提供音标", "Phonetic unavailable")
         let partOfSpeech = matches(#"class\s*=\s*[\"'][^\"']*\bPOS\b[^\"']*[\"'][^>]*>(.*?)</span>"#, in: html)
             .map(cleanHTML)
             .first ?? "definition"
@@ -104,8 +104,8 @@ actor DictionaryService {
                     examples: Array(longmanExamples(in: html).prefix(2))
                 )
             ],
-            chineseDefinition: "正在通过 Bing 查询中文释义…",
-            sourceName: "朗文词典",
+            chineseDefinition: L10n.t("正在通过 Bing 查询中文释义…", "Loading Chinese definitions via Bing…"),
+            sourceName: L10n.t("朗文词典", "Longman Dictionary"),
             sourceURL: url
         )
     }
@@ -115,16 +115,16 @@ actor DictionaryService {
         guard !snippets.isEmpty else { throw DictionaryError.notFound }
         return WordDefinition(
             word: word,
-            phonetic: "Bing 搜索未提供音标",
+            phonetic: L10n.t("Bing 搜索未提供音标", "Phonetic unavailable"),
             meanings: [
                 WordDefinition.Meaning(
-                    partOfSpeech: "Bing 搜索结果",
+                    partOfSpeech: L10n.t("Bing 搜索结果", "Bing Search Results"),
                     definitions: Array(snippets.prefix(3)),
                     examples: Array(snippets.dropFirst(3).prefix(2))
                 )
             ],
-            chineseDefinition: "正在通过 Bing 查询中文释义…",
-            sourceName: "Bing 搜索",
+            chineseDefinition: L10n.t("正在通过 Bing 查询中文释义…", "Loading Chinese definitions via Bing…"),
+            sourceName: L10n.t("Bing 搜索", "Bing Search"),
             sourceURL: url
         )
     }

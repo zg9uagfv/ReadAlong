@@ -15,7 +15,7 @@ enum SpeechProvider: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: "系统语音"
+        case .system: L10n.t("系统语音", "System Speech")
         case .elevenLabs: "ElevenLabs"
         case .deepgram: "Deepgram"
         }
@@ -165,11 +165,11 @@ enum DeepgramSpeechError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "Deepgram 未返回有效音频。"
+            return L10n.t("Deepgram 未返回有效音频。", "Deepgram did not return valid audio.")
         case .requestFailed(let statusCode, let message):
-            if statusCode == 401 { return "Deepgram API Key 无效或已过期。" }
-            if statusCode == 429 { return "Deepgram 请求过于频繁或额度不足。" }
-            return "Deepgram 请求失败（HTTP \(statusCode)）：\(message)"
+            if statusCode == 401 { return L10n.t("Deepgram API Key 无效或已过期。", "Invalid or expired Deepgram API key.") }
+            if statusCode == 429 { return L10n.t("Deepgram 请求过于频繁或额度不足。", "Deepgram rate limit exceeded or insufficient credits.") }
+            return L10n.t("Deepgram 请求失败（HTTP \(statusCode)）：\(message)", "Deepgram request failed (HTTP \(statusCode)): \(message)")
         }
     }
 }
@@ -476,16 +476,16 @@ enum ElevenLabsSpeechError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidVoiceID: return "ElevenLabs Voice ID 无效。"
-        case .invalidResponse: return "ElevenLabs 未返回有效音频。"
+        case .invalidVoiceID: return L10n.t("ElevenLabs Voice ID 无效。", "Invalid ElevenLabs Voice ID.")
+        case .invalidResponse: return L10n.t("ElevenLabs 未返回有效音频。", "ElevenLabs did not return valid audio.")
         case .service(let statusCode, let code):
-            if code == "paid_plan_required" { return "当前 ElevenLabs 声音需要付费方案才能通过 API 使用。请改用设置中的免费方案示例声音。" }
-            if code == "insufficient_credits" || code == "quota_exceeded" { return "ElevenLabs 额度已用完，请查看账户剩余额度。" }
-            if code == "invalid_api_key" { return "ElevenLabs API Key 无效或已过期，请检查设置中的密钥。" }
-            if statusCode == 401 { return "ElevenLabs 拒绝了请求（HTTP 401），请检查 API Key、账户额度或权限。" }
-            if statusCode == 403 { return "ElevenLabs 拒绝了这次请求，请检查 API Key 权限和声音使用权限。" }
-            if statusCode == 429 { return "ElevenLabs 请求过于频繁或额度不足。" }
-            return "ElevenLabs 请求失败（HTTP \(statusCode)）。"
+            if code == "paid_plan_required" { return L10n.t("当前 ElevenLabs 声音需要付费方案才能通过 API 使用。请改用设置中的免费方案示例声音。", "This ElevenLabs voice requires a paid plan for API access. Try the free sample voices in Preferences.") }
+            if code == "insufficient_credits" || code == "quota_exceeded" { return L10n.t("ElevenLabs 额度已用完，请查看账户剩余额度。", "ElevenLabs quota exceeded. Please check your account credits.") }
+            if code == "invalid_api_key" { return L10n.t("ElevenLabs API Key 无效或已过期，请检查设置中的密钥。", "Invalid or expired ElevenLabs API key. Please check your key in Preferences.") }
+            if statusCode == 401 { return L10n.t("ElevenLabs 拒绝了请求（HTTP 401），请检查 API Key、账户额度或权限。", "ElevenLabs rejected the request (HTTP 401). Please check your API key, credits, or permissions.") }
+            if statusCode == 403 { return L10n.t("ElevenLabs 拒绝了这次请求，请检查 API Key 权限和声音使用权限。", "ElevenLabs denied the request. Please check your API key and voice permissions.") }
+            if statusCode == 429 { return L10n.t("ElevenLabs 请求过于频繁或额度不足。", "ElevenLabs rate limit exceeded or insufficient credits.") }
+            return L10n.t("ElevenLabs 请求失败（HTTP \(statusCode)）。", "ElevenLabs request failed (HTTP \(statusCode)).")
         }
     }
 }

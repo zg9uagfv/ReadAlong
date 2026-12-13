@@ -10,6 +10,15 @@ enum DisplayFontStyle: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    var title: String {
+        switch self {
+        case .system: return L10n.t("系统", "System")
+        case .serif: return L10n.t("衬线", "Serif")
+        case .rounded: return L10n.t("圆体", "Rounded")
+        case .monospaced: return L10n.t("等宽", "Mono")
+        }
+    }
+
     var design: Font.Design {
         switch self {
         case .system: return .default

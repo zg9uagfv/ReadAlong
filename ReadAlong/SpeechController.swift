@@ -8,6 +8,13 @@ enum EnglishAccent: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    var title: String {
+        switch self {
+        case .american: return L10n.t("美式英语", "US English")
+        case .british: return L10n.t("英式英语", "UK English")
+        }
+    }
+
     var languageCode: String {
         switch self {
         case .american: return "en-US"
@@ -28,7 +35,7 @@ struct EnglishVoiceOption: Identifiable, Hashable {
         switch quality {
         case .premium: qualityName = "Premium"
         case .enhanced: qualityName = "Enhanced"
-        default: qualityName = "标准"
+        default: qualityName = L10n.t("标准", "Standard")
         }
         return "\(name) · \(qualityName)"
     }
@@ -507,7 +514,10 @@ final class SpeechController: NSObject, ObservableObject, AVSpeechSynthesizerDel
                 self.elevenLabsWordStartTimes = audio.wordStartTimes
                 self.elevenLabsChunkBaseWordIndex = start
                 if !audio.wordPausesApplied {
-                    self.lastError = "当前在线语音不支持逐词时间戳；本段将自然连读。"
+                    self.lastError = L10n.t(
+                        "当前在线语音不支持逐词时间戳；本段将自然连读。",
+                        "This online voice does not support word timestamps; this segment will play continuously."
+                    )
                 }
                 player.delegate = self
                 self.elevenLabsPlayer = player
@@ -519,7 +529,10 @@ final class SpeechController: NSObject, ObservableObject, AVSpeechSynthesizerDel
                 if let settings = self.elevenLabsSettings { self.prefetchNextElevenLabsChildChunk(settings: settings) }
             } catch {
                 guard !Task.isCancelled, let self, self.elevenLabsRequestID == requestID else { return }
-                self.lastError = "\(error.localizedDescription) 已改用系统语音。"
+                self.lastError = L10n.t(
+                    "\(error.localizedDescription) 已改用系统语音。",
+                    "\(error.localizedDescription) Switched to system speech."
+                )
                 self.stopElevenLabsPlayback()
                 self.elevenLabsSettings = nil
                 self.deepgramSettings = nil
@@ -646,7 +659,10 @@ final class SpeechController: NSObject, ObservableObject, AVSpeechSynthesizerDel
                 guard player.play() else { throw ElevenLabsSpeechError.invalidResponse }
             } catch {
                 guard !Task.isCancelled, let self, self.elevenLabsRequestID == requestID else { return }
-                self.lastError = "\(error.localizedDescription) 已改用系统语音。"
+                self.lastError = L10n.t(
+                    "\(error.localizedDescription) 已改用系统语音。",
+                    "\(error.localizedDescription) Switched to system speech."
+                )
                 self.stopElevenLabsPlayback()
                 self.elevenLabsSettings = nil
                 self.startNormalSpeech(text, accent: accent, speed: speed, baseWordIndex: baseWordIndex)
@@ -676,7 +692,10 @@ final class SpeechController: NSObject, ObservableObject, AVSpeechSynthesizerDel
                 guard player.play() else { throw ElevenLabsSpeechError.invalidResponse }
             } catch {
                 guard !Task.isCancelled, let self, self.elevenLabsRequestID == requestID else { return }
-                self.lastError = "\(error.localizedDescription) 已改用系统语音。"
+                self.lastError = L10n.t(
+                    "\(error.localizedDescription) 已改用系统语音。",
+                    "\(error.localizedDescription) Switched to system speech."
+                )
                 self.stopElevenLabsPlayback()
                 self.elevenLabsSettings = nil
                 self.deepgramSettings = nil

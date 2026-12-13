@@ -65,6 +65,7 @@ struct ContentView: View {
     @State private var appleTranslationPassages: [String] = []
     @State private var appleTranslationRequestID = UUID()
     @AppStorage("readalongTheme") private var themeMode = ReaderThemeMode.warm.rawValue
+    @ObservedObject private var l10n = LocalizationManager.shared
     @FocusState private var isAudioPlaybackRateFocused: Bool
     @FocusState private var isEditorFocused: Bool
 
@@ -240,13 +241,13 @@ struct ContentView: View {
             pendingReadingWordIndex = Double(lastReadingWordIndex)
             isEditingText = false
         }
-        .alert("提示", isPresented: Binding(
+        .alert(l10n.t("提示", "Notice"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
-            Button("好", role: .cancel) { errorMessage = nil }
+            Button(l10n.t("好", "OK"), role: .cancel) { errorMessage = nil }
         } message: {
-            Text(errorMessage ?? "未知错误")
+            Text(errorMessage ?? l10n.t("未知错误", "Unknown error"))
         }
         .tint(palette.accent)
         .preferredColorScheme(palette.colorScheme)
@@ -255,9 +256,9 @@ struct ContentView: View {
                 Group {
                     if recentArticles.isEmpty {
                         ContentUnavailableView(
-                            "暂无最近阅读",
+                            l10n.t("暂无最近阅读", "No Recent Articles"),
                             systemImage: "clock.arrow.circlepath",
-                            description: Text("阅读过的文章会自动保存在这里。")
+                            description: Text(l10n.t("阅读过的文章会自动保存在这里。", "Articles you read will appear here automatically."))
                         )
                     } else {
                         List {
@@ -272,7 +273,8 @@ struct ContentView: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(item.title).lineLimit(1)
-                                            Text("第 \(item.position + 1) 个词继续 · \(item.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                                            let dateText = item.updatedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(l10n.locale))
+                                            Text(l10n.t("第 \(item.position + 1) 个词继续 · \(dateText)", "Resume at word \(item.position + 1) · \(dateText)"))
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                         }
@@ -291,21 +293,21 @@ struct ContentView: View {
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .help("删除此条记录")
-                                    .accessibilityLabel("删除 \(item.title)")
+                                    .help(l10n.t("删除此条记录", "Delete this entry"))
+                                    .accessibilityLabel(l10n.t("删除 \(item.title)", "Delete \(item.title)"))
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
                                         deleteRecentArticle(id: item.id)
                                     } label: {
-                                        Label("删除", systemImage: "trash")
+                                        Label(l10n.t("删除", "Delete"), systemImage: "trash")
                                     }
                                 }
                                 .contextMenu {
                                     Button(role: .destructive) {
                                         deleteRecentArticle(id: item.id)
                                     } label: {
-                                        Label("删除此条记录", systemImage: "trash")
+                                        Label(l10n.t("删除此条记录", "Delete this entry"), systemImage: "trash")
                                     }
                                 }
                             }
@@ -315,25 +317,28 @@ struct ContentView: View {
                         }
                     }
                 }
-                .navigationTitle("最近阅读")
+                .navigationTitle(l10n.t("最近阅读", "Recent Reading"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("关闭") { isShowingLibrary = false }
+                        Button(l10n.t("关闭", "Close")) { isShowingLibrary = false }
                     }
                     ToolbarItem(placement: .destructiveAction) {
-                        Button("清空", role: .destructive) {
+                        Button(l10n.t("清空", "Clear"), role: .destructive) {
                             isConfirmingClearRecent = true
                         }
                         .disabled(recentArticles.isEmpty)
                     }
                 }
-                .alert("清空最近阅读", isPresented: $isConfirmingClearRecent) {
-                    Button("取消", role: .cancel) {}
-                    Button("清空全部", role: .destructive) {
+                .alert(l10n.t("清空最近阅读", "Clear Recent Reading"), isPresented: $isConfirmingClearRecent) {
+                    Button(l10n.t("取消", "Cancel"), role: .cancel) {}
+                    Button(l10n.t("清空全部", "Clear All"), role: .destructive) {
                         clearAllRecentArticles()
                     }
                 } message: {
-                    Text("确定要删除全部 \(recentArticles.count) 条最近阅读记录吗？此操作无法撤销。")
+                    Text(l10n.t(
+                        "确定要删除全部 \(recentArticles.count) 条最近阅读记录吗？此操作无法撤销。",
+                        "Delete all \(recentArticles.count) recent reading entries? This cannot be undone."
+                    ))
                 }
             }
             .frame(minWidth: 460, minHeight: 380)
@@ -355,11 +360,11 @@ struct ContentView: View {
                 )
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { isShowingPreferences = false }
+                        Button(l10n.t("完成", "Done")) { isShowingPreferences = false }
                     }
                 }
             }
-            .frame(minWidth: 500, minHeight: 540)
+            .frame(minWidth: 580, idealWidth: 640, minHeight: 600, idealHeight: 660)
             .preferredColorScheme(palette.colorScheme)
         }
     }
@@ -383,7 +388,7 @@ struct ContentView: View {
                     text = EnglishTextFormatter.formatArticle(text)
                     isEditingText = false
                 } label: {
-                    Text("开始阅读")
+                    Text(l10n.t("开始阅读", "Start Reading"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(palette.playButtonText)
                         .padding(.horizontal, 12)
@@ -403,22 +408,22 @@ struct ContentView: View {
                         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("编辑文本")
+                .help(l10n.t("编辑文本", "Edit Text"))
             }
 
             Menu {
                 Button { isImporting = true } label: {
-                    Label("导入文件或音频…", systemImage: "doc.badge.plus")
+                    Label(l10n.t("导入文件或音频…", "Import File or Audio…"), systemImage: "doc.badge.plus")
                 }
 
                 Button(action: pasteFromClipboard) {
-                    Label("从剪贴板粘贴", systemImage: "doc.on.clipboard")
+                    Label(l10n.t("从剪贴板粘贴", "Paste from Clipboard"), systemImage: "doc.on.clipboard")
                 }
 
                 Button {
                     text = EnglishTextFormatter.formatArticle(text)
                 } label: {
-                    Label("自动排版", systemImage: "text.alignleft")
+                    Label(l10n.t("自动排版", "Auto Format"), systemImage: "text.alignleft")
                 }
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } label: {
@@ -431,7 +436,7 @@ struct ContentView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("导入文件、粘贴或排版")
+            .help(l10n.t("导入文件、粘贴或排版", "Import file, paste, or format"))
 
             Button {
                 isShowingLibrary = true
@@ -443,11 +448,11 @@ struct ContentView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help("最近阅读")
+            .help(l10n.t("最近阅读", "Recent Reading"))
 
             Button(action: toggleChineseTranslation) {
-                Text("译")
-                    .font(.system(size: 12.5, weight: showsChineseTranslation ? .semibold : .medium))
+                Text(l10n.t("译", "CN"))
+                    .font(.system(size: l10n.isChinese ? 12.5 : 11, weight: showsChineseTranslation ? .semibold : .medium))
                     .foregroundStyle(showsChineseTranslation ? palette.accent : palette.mutedText)
                     .frame(width: 30, height: 30)
                     .background(
@@ -458,7 +463,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .help(showsChineseTranslation ? "隐藏中文翻译" : "显示中文翻译")
+            .help(showsChineseTranslation ? l10n.t("隐藏中文翻译", "Hide Chinese translation") : l10n.t("显示中文翻译", "Show Chinese translation"))
 
             Button {
                 isShowingQuickSettings.toggle()
@@ -474,7 +479,7 @@ struct ContentView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help("朗读与显示设置")
+            .help(l10n.t("朗读与显示设置", "Reading & Display Settings"))
             .popover(isPresented: $isShowingQuickSettings, arrowEdge: .bottom) {
                 quickSettingsPopover
             }
@@ -492,7 +497,7 @@ struct ContentView: View {
     private var quickSettingsPopover: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("外观主题")
+                Text(l10n.t("外观主题", "Appearance"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
@@ -541,24 +546,63 @@ struct ContentView: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text(l10n.t("界面语言", "Language"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    ForEach(AppLanguage.allCases) { item in
+                        let isSelected = l10n.language == item
+                        Button {
+                            l10n.language = item
+                        } label: {
+                            Text(item.shortLabel(in: l10n.resolved))
+                                .font(.caption.weight(isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? palette.canvasText : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(
+                                    isSelected ? palette.accent.opacity(0.16) : palette.hoverSurface,
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .stroke(isSelected ? palette.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             if audio.hasAudio && !audio.isTranscribing {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("朗读来源")
+                    Text(l10n.t("朗读来源", "Audio Source"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                    Picker("朗读来源", selection: $usesTTSForAudio) {
-                        Text("原音频").tag(false)
-                        Text("TTS 朗读").tag(true)
+                    let isAudioDisabled = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    HStack(spacing: 6) {
+                        quickOptionButton(
+                            title: l10n.t("原音频", "Original"),
+                            isSelected: !usesTTSForAudio
+                        ) {
+                            usesTTSForAudio = false
+                        }
+                        quickOptionButton(
+                            title: l10n.t("TTS 朗读", "TTS"),
+                            isSelected: usesTTSForAudio
+                        ) {
+                            usesTTSForAudio = true
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isAudioDisabled)
+                    .opacity(isAudioDisabled ? 0.5 : 1)
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("字号")
+                    Text(l10n.t("字号", "Font Size"))
                         .font(.callout)
                     Spacer()
                     HStack(spacing: 10) {
@@ -587,15 +631,18 @@ struct ContentView: View {
                     }
                 }
 
-                Picker("字体", selection: $fontStyle) {
+                HStack(spacing: 6) {
                     ForEach(DisplayFontStyle.allCases) { style in
-                        Text(style.rawValue).tag(style)
+                        quickOptionButton(
+                            title: style.title,
+                            isSelected: fontStyle == style
+                        ) {
+                            fontStyle = style
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
 
-                Toggle("儿童慢速模式", isOn: $childMode)
+                Toggle(l10n.t("儿童慢速模式", "Child Slow Mode"), isOn: $childMode)
                     .font(.callout)
 
                 Toggle("聚焦当前句", isOn: $focusCurrentSentence)
@@ -609,10 +656,10 @@ struct ContentView: View {
                 isShowingPreferences = true
             } label: {
                 HStack {
-                    Text("完整偏好设置…")
+                    Text(l10n.t("完整偏好设置…", "All Preferences…"))
                         .font(.callout)
                     Spacer()
-                    Text("语音 / 模型")
+                    Text(l10n.t("语音 / 模型", "Voice & Models"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -621,8 +668,30 @@ struct ContentView: View {
             .buttonStyle(.plain)
         }
         .padding(16)
-        .frame(width: 276)
+        .frame(width: 304)
         .preferredColorScheme(palette.colorScheme)
+    }
+
+    private func quickOptionButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(isSelected ? .semibold : .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .foregroundStyle(isSelected ? palette.canvasText : .secondary)
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? palette.accent.opacity(0.16) : palette.hoverSurface,
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(isSelected ? palette.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     private func editor(metrics: AdaptiveReaderMetrics) -> some View {
@@ -641,10 +710,10 @@ struct ContentView: View {
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("开始一段英语阅读")
+                        Text(l10n.t("开始一段英语阅读", "Start Reading English"))
                             .font(.system(size: 22, weight: .semibold, design: fontStyle.design))
                             .foregroundStyle(palette.canvasText)
-                        Text("点击此处直接输入或粘贴英文，或导入文本与音频文件。")
+                        Text(l10n.t("点击此处直接输入或粘贴英文，或导入文本与音频文件。", "Click here to type or paste English text, or import a text or audio file."))
                             .font(.callout)
                             .foregroundStyle(palette.secondaryText)
                     }
@@ -654,7 +723,7 @@ struct ContentView: View {
                         Button {
                             isImporting = true
                         } label: {
-                            Label("导入文件或音频", systemImage: "doc.badge.plus")
+                            Label(l10n.t("导入文件或音频", "Import File or Audio"), systemImage: "doc.badge.plus")
                                 .font(.callout.weight(.medium))
                                 .foregroundStyle(palette.accent)
                                 .padding(.horizontal, 14)
@@ -664,7 +733,7 @@ struct ContentView: View {
                         .buttonStyle(.plain)
 
                         Button(action: pasteFromClipboard) {
-                            Label("从剪贴板粘贴", systemImage: "doc.on.clipboard")
+                            Label(l10n.t("从剪贴板粘贴", "Paste from Clipboard"), systemImage: "doc.on.clipboard")
                                 .font(.callout.weight(.medium))
                                 .foregroundStyle(palette.canvasText)
                                 .padding(.horizontal, 14)
@@ -795,10 +864,10 @@ struct ContentView: View {
                     .font(.system(size: 38, weight: .ultraLight))
                     .foregroundStyle(palette.accent)
                 VStack(spacing: 6) {
-                    Text("静心跟读每一句")
+                    Text(l10n.t("静心跟读每一句", "Read Along Sentence by Sentence"))
                         .font(.system(size: 20, weight: .semibold, design: fontStyle.design))
                         .foregroundStyle(palette.canvasText)
-                    Text("粘贴一段英文，或导入音频文件开始伴读。")
+                    Text(l10n.t("粘贴一段英文，或导入音频文件开始伴读。", "Paste an English passage or import an audio file to begin."))
                         .font(.callout)
                         .foregroundStyle(palette.secondaryText)
                 }
@@ -806,7 +875,7 @@ struct ContentView: View {
                     Button {
                         isEditingText = true
                     } label: {
-                        Text("输入文本")
+                        Text(l10n.t("输入文本", "Enter Text"))
                             .font(.callout.weight(.medium))
                             .foregroundStyle(palette.playButtonText)
                             .padding(.horizontal, 16)
@@ -818,7 +887,7 @@ struct ContentView: View {
                     Button {
                         isImporting = true
                     } label: {
-                        Text("导入文件")
+                        Text(l10n.t("导入文件", "Import File"))
                             .font(.callout.weight(.medium))
                             .foregroundStyle(palette.canvasText)
                             .padding(.horizontal, 16)
@@ -898,7 +967,7 @@ struct ContentView: View {
                 if showsChineseTranslation && isTranslating {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(translationStatus.isEmpty ? "正在翻译中文…" : translationStatus)
+                        Text(translationStatus.isEmpty ? l10n.t("正在翻译中文…", "Translating to Chinese…") : translationStatus)
                             .font(.caption)
                             .foregroundStyle(palette.mutedText)
                     }
@@ -908,7 +977,7 @@ struct ContentView: View {
                         Label(translationError, systemImage: "exclamationmark.triangle")
                             .font(.caption)
                             .foregroundStyle(.orange)
-                        Button("重试") {
+                        Button(l10n.t("重试", "Retry")) {
                             scheduleTranslation(for: text, immediately: true)
                         }
                         .buttonStyle(.borderless)
@@ -997,7 +1066,7 @@ struct ContentView: View {
                     speech.speakWord(selection.word, accent: accent, voiceIdentifier: selectedVoice, elevenLabsSettings: elevenLabsSettings, deepgramSettings: deepgramSettings)
                 }
             }
-            .help(word != nil ? "单击查看音标和词义，右键高亮或从本句朗读" : "")
+            .help(word != nil ? l10n.t("单击查看音标和词义，右键高亮或从本句朗读", "Click for pronunciation & meaning; right-click to highlight or read sentence") : "")
     }
 
     /// 单击句首单词：从该句的第一个词开始（或跳转继续）朗读，并把进度条同步到句首。
@@ -1078,7 +1147,7 @@ struct ContentView: View {
                             .background(palette.hoverSurface, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("停止朗读")
+                    .help(l10n.t("停止朗读", "Stop reading"))
                 }
 
                 capsuleProgressScrubber
@@ -1144,8 +1213,8 @@ struct ContentView: View {
         .disabled(usesOriginalAudio
             ? !audio.canControlPlayback
             : (!speech.isSpeaking && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-        .help(isActivelyPlaying ? "暂停" : "播放")
-        .accessibilityLabel(isActivelyPlaying ? "暂停" : "播放")
+        .help(isActivelyPlaying ? l10n.t("暂停", "Pause") : l10n.t("播放", "Play"))
+        .accessibilityLabel(isActivelyPlaying ? l10n.t("暂停", "Pause") : l10n.t("播放", "Play"))
     }
 
     private var capsuleProgressScrubber: some View {
@@ -1189,7 +1258,7 @@ struct ContentView: View {
                 .background(isShowingSpeedPopover ? palette.hoverSurface : Color.clear, in: Capsule())
         }
         .buttonStyle(.plain)
-        .help("调整播放倍速")
+        .help(l10n.t("调整播放倍速", "Playback speed"))
         .popover(isPresented: $isShowingSpeedPopover, arrowEdge: .top) {
             speedPopoverContent
         }
@@ -1221,7 +1290,7 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .frame(width: 248)
+        .frame(width: 268)
         .preferredColorScheme(palette.colorScheme)
     }
 
@@ -1326,7 +1395,7 @@ struct ContentView: View {
             in: 0...max(audio.duration, 0.01)
         )
         .disabled(!audio.canControlPlayback)
-        .accessibilityLabel("音频播放进度")
+        .accessibilityLabel(l10n.t("音频播放进度", "Audio playback progress"))
     }
 
     private var wordProgressSlider: some View {
@@ -1360,33 +1429,33 @@ struct ContentView: View {
             }
         )
         .disabled(wordCount <= 1)
-        .accessibilityLabel("文章朗读进度")
+        .accessibilityLabel(l10n.t("文章朗读进度", "Article reading progress"))
     }
 
     private var intensiveListeningMenu: some View {
         Menu {
-            Button { audio.skip(by: -15) } label: { Label("后退 15 秒", systemImage: "gobackward.15") }
-            Button { audio.skip(by: 15) } label: { Label("前进 15 秒", systemImage: "goforward.15") }
+            Button { audio.skip(by: -15) } label: { Label(l10n.t("后退 15 秒", "Back 15s"), systemImage: "gobackward.15") }
+            Button { audio.skip(by: 15) } label: { Label(l10n.t("前进 15 秒", "Forward 15s"), systemImage: "goforward.15") }
             Button {
                 if let start = loopStart {
                     if audio.setLoop(start: start, end: audio.currentTime) {
                         loopStart = nil
                         loopHint = nil
                     } else {
-                        loopHint = "B 点需晚于 A 至少 0.3 秒"
+                        loopHint = l10n.t("B 点需晚于 A 至少 0.3 秒", "Point B must be at least 0.3s after A")
                     }
                 } else {
                     loopStart = audio.currentTime
                     loopHint = nil
                 }
             } label: {
-                Label(loopStart == nil ? "设 A 点" : "设 B 点", systemImage: "repeat")
+                Label(loopStart == nil ? l10n.t("设 A 点", "Set Point A") : l10n.t("设 B 点", "Set Point B"), systemImage: "repeat")
             }
             Divider()
             Button {
                 discardLoopSelection()
             } label: {
-                Label("清除循环", systemImage: "xmark.circle")
+                Label(l10n.t("清除循环", "Clear Loop"), systemImage: "xmark.circle")
             }
             .disabled(!audio.hasLoop && loopStart == nil)
         } label: {
@@ -1402,16 +1471,16 @@ struct ContentView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(audio.hasLoop ? "精听循环中" : "精听与区间循环")
+        .help(audio.hasLoop ? l10n.t("精听循环中", "A-B loop active") : l10n.t("精听与区间循环", "Intensive listening & A-B loop"))
     }
 
     private var audioRateControl: some View {
         HStack(spacing: 6) {
-            Text("自定义倍率")
+            Text(l10n.t("自定义倍率", "Custom Speed"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
-            TextField("倍率", text: $audioPlaybackRateInput)
+            TextField(l10n.t("倍率", "Rate"), text: $audioPlaybackRateInput)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
                 .multilineTextAlignment(.trailing)
@@ -1425,7 +1494,7 @@ struct ContentView: View {
                     if !isFocused { commitAudioPlaybackRateInput() }
                 }
                 .onSubmit { commitAudioPlaybackRateInput() }
-                .accessibilityLabel("音频播放倍率，范围 0.1 到 4")
+                .accessibilityLabel(l10n.t("音频播放倍率，范围 0.1 到 4", "Audio playback speed, from 0.1 to 4"))
             Text("×")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -1435,7 +1504,7 @@ struct ContentView: View {
     private var speechRateControl: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("TTS 语速")
+                Text(l10n.t("TTS 语速", "TTS Speed"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -1446,8 +1515,8 @@ struct ContentView: View {
             Slider(value: $speed, in: 0.18...0.68, step: 0.01)
                 .controlSize(.small)
                 .tint(palette.accent)
-                .accessibilityLabel("语速")
-                .accessibilityValue(String(format: "%.2f 倍", speed / 0.45))
+                .accessibilityLabel(l10n.t("语速", "Speech rate"))
+                .accessibilityValue(l10n.t(String(format: "%.2f 倍", speed / 0.45), String(format: "%.2f times", speed / 0.45)))
         }
     }
 
@@ -1456,18 +1525,20 @@ struct ContentView: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(palette.accent)
-            Text(audio.transcriptionStatus ?? "正在识别音频文本…")
+            Text(audio.transcriptionStatus ?? l10n.t("正在识别音频文本…", "Transcribing audio…"))
                 .font(.callout.weight(.medium))
                 .foregroundStyle(palette.canvasText)
                 .lineLimit(1)
-            Button("停止") { cancelAudioTranscription() }
+                .truncationMode(.tail)
+            Button(l10n.t("停止", "Stop")) { cancelAudioTranscription() }
                 .buttonStyle(.borderless)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(palette.accent)
-                .accessibilityLabel("停止音频识别")
+                .accessibilityLabel(l10n.t("停止音频识别", "Stop audio transcription"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .frame(maxWidth: 520)
         .background(.ultraThinMaterial, in: Capsule())
         .background(palette.capsuleSurface, in: Capsule())
         .overlay { Capsule().stroke(palette.accent.opacity(0.35), lineWidth: 1) }
@@ -1487,14 +1558,16 @@ struct ContentView: View {
                 .font(.callout)
                 .foregroundStyle(palette.canvasText)
                 .lineLimit(1)
-            Button("好") { dismissedTranscriptionNotice = notice }
+                .truncationMode(.tail)
+            Button(l10n.t("好", "OK")) { dismissedTranscriptionNotice = notice }
                 .buttonStyle(.borderless)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(palette.accent)
-                .accessibilityLabel("关闭识别状态")
+                .accessibilityLabel(l10n.t("关闭识别状态", "Dismiss transcription status"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .frame(maxWidth: 520)
         .background(.ultraThinMaterial, in: Capsule())
         .background(palette.capsuleSurface, in: Capsule())
         .overlay { Capsule().stroke(palette.capsuleBorder, lineWidth: 1) }
@@ -1686,7 +1759,7 @@ struct ContentView: View {
             if !immediately { try? await Task.sleep(nanoseconds: 550_000_000) }
             guard !Task.isCancelled else { return }
             isTranslating = true
-            translationStatus = "正在检查本地中英文语言包…"
+            translationStatus = l10n.t("正在检查本地中英文语言包…", "Checking on-device translation language packs…")
             translationError = nil
             if #available(macOS 15.0, iOS 18.0, *) {
                 appleTranslationPassages = passages
@@ -1698,12 +1771,12 @@ struct ContentView: View {
                       isTranslating else { return }
                 isTranslating = false
                 translationStatus = ""
-                translationError = "本地翻译等待超时。请确认系统允许下载翻译语言包，然后重试。"
+                translationError = l10n.t("本地翻译等待超时。请确认系统允许下载翻译语言包，然后重试。", "On-device translation timed out. Ensure language packs are allowed to download and retry.")
                 return
             }
             isTranslating = false
             translationStatus = ""
-            translationError = "中文翻译需要 macOS 15 或 iOS 18 的苹果本地翻译功能。"
+            translationError = l10n.t("中文翻译需要 macOS 15 或 iOS 18 的苹果本地翻译功能。", "Chinese translation requires Apple on-device Translation on macOS 15 or iOS 18.")
         }
     }
 
@@ -1725,7 +1798,7 @@ struct ContentView: View {
                     chineseTranslations = Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0.offset, $0.element) })
                     translationError = nil
                 case .failure(let error):
-                    translationError = "苹果本地翻译失败：\(error.localizedDescription)"
+                    translationError = l10n.t("苹果本地翻译失败：\(error.localizedDescription)", "Apple on-device translation failed: \(error.localizedDescription)")
                 }
                 isTranslating = false
                 translationStatus = ""
@@ -1763,7 +1836,7 @@ struct ContentView: View {
                 )
                 speech.stop()
                 if usesLocalWhisper {
-                    audio.beginTranscription(status: "正在使用本地高精度转写…")
+                    audio.beginTranscription(status: l10n.t("正在使用本地高精度转写…", "Transcribing with high-accuracy local model…"))
                     let requestID = localWhisperRequestID
                     localWhisperTask = Task {
                         do {
@@ -1773,7 +1846,7 @@ struct ContentView: View {
                         } catch {
                             guard localWhisperRequestID == requestID, !(error is CancellationError) else { return }
                             audio.startSystemTranscription(url: url, localeIdentifier: accent.languageCode)
-                            errorMessage = "本地高精度转写失败，已改用系统语音识别。系统结果可能没有精确的逐词同步。\n\n\(transcriptionErrorMessage(error))"
+                            errorMessage = l10n.t("本地高精度转写失败，已改用系统语音识别。系统结果可能没有精确的逐词同步。\n\n\(transcriptionErrorMessage(error))", "High-accuracy local transcription failed; switched to system speech recognition. System results may lack exact word-level sync.\n\n\(transcriptionErrorMessage(error))")
                         }
                     }
                 }
@@ -1810,14 +1883,14 @@ struct ContentView: View {
     private func transcriptionErrorMessage(_ error: Error) -> String {
         if let urlError = error as? URLError {
             switch urlError.code {
-            case .timedOut: return "请求超时，请检查服务地址和网络。"
+            case .timedOut: return l10n.t("请求超时，请检查服务地址和网络。", "Request timed out. Check the service URL and network connection.")
             case .cannotConnectToHost, .cannotFindHost, .notConnectedToInternet:
-                return "无法连接服务，请检查服务地址和网络。"
+                return l10n.t("无法连接服务，请检查服务地址和网络。", "Unable to connect to the service. Check the service URL and network connection.")
             default: break
             }
         }
         let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        return message.isEmpty ? "本地高精度转写未返回详细错误，请检查内置模型资源。" : message
+        return message.isEmpty ? l10n.t("本地高精度转写未返回详细错误，请检查内置模型资源。", "Local transcription returned no details. Check the bundled model resources.") : message
     }
 }
 
@@ -1834,7 +1907,7 @@ private struct AppleTranslationRunner: View {
         Color.clear
             .task(id: requestID) {
                 guard !passages.isEmpty else { return }
-                status(requestID, "正在准备本地翻译语言包…")
+                status(requestID, L10n.t("正在准备本地翻译语言包…", "Preparing on-device translation packs…"))
                 if configuration == nil {
                     configuration = TranslationSession.Configuration(
                         source: Locale.Language(identifier: "en"),
@@ -1847,10 +1920,10 @@ private struct AppleTranslationRunner: View {
             .translationTask(configuration) { session in
                 let activeRequestID = requestID
                 do {
-                    status(activeRequestID, "正在检查并下载所需语言包…")
+                    status(activeRequestID, L10n.t("正在检查并下载所需语言包…", "Checking and downloading language packs…"))
                     try await session.prepareTranslation()
                     guard !Task.isCancelled else { return }
-                    status(activeRequestID, "语言包已就绪，正在翻译中文…")
+                    status(activeRequestID, L10n.t("语言包已就绪，正在翻译中文…", "Language packs ready, translating to Chinese…"))
                     let requests = passages.enumerated().map {
                         TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset))
                     }
@@ -1879,40 +1952,40 @@ enum ReaderThemeMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .warm: return "温润纸感"
-        case .pure: return "纯净极简白"
-        case .matcha: return "护眼豆沙绿"
-        case .sepia: return "复古书页"
-        case .midnight: return "深空夜读"
-        case .nord: return "北欧冷灰"
-        case .espresso: return "暖咖书房"
-        case .oled: return "纯黑墨夜"
+        case .warm: return L10n.t("温润纸感", "Warm Paper")
+        case .pure: return L10n.t("纯净极简白", "Pure White")
+        case .matcha: return L10n.t("护眼豆沙绿", "Matcha Green")
+        case .sepia: return L10n.t("复古书页", "Vintage Sepia")
+        case .midnight: return L10n.t("深空夜读", "Midnight")
+        case .nord: return L10n.t("北欧冷灰", "Nord Frost")
+        case .espresso: return L10n.t("暖咖书房", "Espresso")
+        case .oled: return L10n.t("纯黑墨夜", "Pure Black")
         }
     }
 
     var shortTitle: String {
         switch self {
-        case .warm: return "纸感"
-        case .pure: return "纯白"
-        case .matcha: return "豆沙绿"
-        case .sepia: return "复古"
-        case .midnight: return "深空"
-        case .nord: return "北欧"
-        case .espresso: return "暖咖"
-        case .oled: return "纯黑"
+        case .warm: return L10n.t("纸感", "Warm")
+        case .pure: return L10n.t("纯白", "Pure")
+        case .matcha: return L10n.t("豆沙绿", "Matcha")
+        case .sepia: return L10n.t("复古", "Sepia")
+        case .midnight: return L10n.t("深空", "Night")
+        case .nord: return L10n.t("北欧", "Nord")
+        case .espresso: return L10n.t("暖咖", "Coffee")
+        case .oled: return L10n.t("纯黑", "OLED")
         }
     }
 
     var description: String {
         switch self {
-        case .warm: return "柔和暖米白纸面与温润暖光高亮，适合长时间专注阅读。"
-        case .pure: return "干净通透的纯白画布与克制系统蓝点缀，清爽零干扰。"
-        case .matcha: return "低饱和淡青绿护眼底色搭配森林绿点缀，久读不易视觉疲劳。"
-        case .sepia: return "经典复古羊皮纸色调与温润棕墨文字，还原纸质书质感。"
-        case .midnight: return "低饱和深石墨夜读画布与柔和薄荷高亮，保护夜间视力。"
-        case .nord: return "经典北欧冷灰蓝暗色与冰川蓝高亮，柔和克制、层次清晰。"
-        case .espresso: return "深烘焙暖褐暗底与琥珀金高亮，减少夜间蓝光刺激。"
-        case .oled: return "纯粹深黑背景与柔白文字，高对比度且更适合暗室与 OLED 屏幕。"
+        case .warm: return L10n.t("柔和暖米白纸面与温润暖光高亮，适合长时间专注阅读。", "Soft warm paper canvas with gentle amber highlight for comfortable long-form reading.")
+        case .pure: return L10n.t("干净通透的纯白画布与克制系统蓝点缀，清爽零干扰。", "Crisp pure white canvas with subtle system blue accents for distraction-free focus.")
+        case .matcha: return L10n.t("低饱和淡青绿护眼底色搭配森林绿点缀，久读不易视觉疲劳。", "Low-saturation sage green canvas with forest accents to reduce eye strain.")
+        case .sepia: return L10n.t("经典复古羊皮纸色调与温润棕墨文字，还原纸质书质感。", "Classic parchment tones with warm sepia ink evoking printed books.")
+        case .midnight: return L10n.t("低饱和深石墨夜读画布与柔和薄荷高亮，保护夜间视力。", "Low-saturation dark graphite canvas with soft mint highlight for comfortable night reading.")
+        case .nord: return L10n.t("经典北欧冷灰蓝暗色与冰川蓝高亮，柔和克制、层次清晰。", "Cool Nordic slate canvas with glacier blue accents for calm clarity.")
+        case .espresso: return L10n.t("深烘焙暖褐暗底与琥珀金高亮，减少夜间蓝光刺激。", "Deep roast brown canvas with amber gold highlights to reduce night blue light.")
+        case .oled: return L10n.t("纯粹深黑背景与柔白文字，高对比度且更适合暗室与 OLED 屏幕。", "True black background with soft white text ideal for dark rooms and OLED displays.")
         }
     }
 
@@ -2190,7 +2263,7 @@ private enum FileImportError: LocalizedError {
     case unsupportedFormat
 
     var errorDescription: String? {
-        "无法识别该文件格式。请上传文本或 Markdown 文件（.txt、.md、.markdown），或音频文件（如 .mp3、.m4a、.wav）。"
+        L10n.t("无法识别该文件格式。请上传文本或 Markdown 文件（.txt、.md、.markdown），或音频文件（如 .mp3、.m4a、.wav）。", "Unsupported file format. Please choose a text or Markdown file (.txt, .md, .markdown), or an audio file (such as .mp3, .m4a, .wav).")
     }
 }
 

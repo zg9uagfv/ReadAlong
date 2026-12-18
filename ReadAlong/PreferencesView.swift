@@ -214,7 +214,11 @@ struct PreferencesView: View {
 
                     Picker(l10n.t("系统声音", "System Voice"), selection: $selectedVoiceIdentifier) {
                         Text(l10n.t("自动选择自然音色", "Automatic (Highest Quality)")).tag("")
-                        ForEach(EnglishVoiceOption.available(for: accent)) { voice in
+                        // 教学播放的所有路径（含「用户选定声音」层与各级回退）统一
+                        // 排除新奇声音，见 `EnglishVoiceOption.isNoveltyVoice` 文档
+                        // 注释；选择器同步隐藏，避免用户选中一个播放时会被静默
+                        // 忽略的声音（第三轮评审发现 4.3 的处置决定）。
+                        ForEach(EnglishVoiceOption.available(for: accent).filter { !$0.isNoveltyVoice }) { voice in
                             Text(voice.displayName).tag(voice.identifier)
                         }
                     }
@@ -551,8 +555,11 @@ struct PreferencesView: View {
     }
 
     private var hasHighQualityVoice: Bool {
+        // 新奇声音在播放的所有路径被排除（见 `EnglishVoiceOption.isNoveltyVoice`），
+        // 高质量提示只统计非新奇声音，避免「已检测到高质量声音」实际不可用
+        // （第四轮评审低严重度附注）。
         EnglishVoiceOption.available(for: accent).contains {
-            $0.quality == .enhanced || $0.quality == .premium
+            !$0.isNoveltyVoice && ($0.quality == .enhanced || $0.quality == .premium)
         }
     }
 

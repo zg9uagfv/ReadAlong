@@ -15,6 +15,7 @@ struct ContentView: View {
     @StateObject private var audio = AudioPlaybackController()
     @StateObject private var localWhisperConfiguration = LocalWhisperConfiguration()
     @StateObject private var elevenLabsSpeechConfiguration = ElevenLabsSpeechConfiguration()
+    @StateObject private var phonicsPlayer = WordPhonicsPlayer()
     @State private var text = ""
     @AppStorage("lastReadingArticleText") private var lastReadingArticleText = ""
     @AppStorage("lastReadingWordIndex") private var lastReadingWordIndex = 0
@@ -37,6 +38,12 @@ struct ContentView: View {
     @State private var importedFileName: String?
     @State private var audioTranscriptText = ""
     @State private var selectedWord: WordSelection?
+
+    private var shouldRestoreRecentArticle: Bool {
+        let currentTextIsEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let savedTextIsPresent = !lastReadingArticleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return currentTextIsEmpty && savedTextIsPresent
+    }
     @State private var isScrubbingReadingProgress = false
     @State private var pendingReadingWordIndex = 0.0
     @State private var usesTTSForAudio = false
@@ -127,7 +134,10 @@ struct ContentView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .onChange(of: accent) { _ in
-            if !EnglishVoiceOption.available(for: accent).contains(where: { $0.identifier == selectedVoiceIdentifier }) {
+            phonicsPlayer.stop()
+            // 选定声音不可用或属新奇声音（选择器不展示、播放静默忽略）时重置为
+            // 自动选择，与选择器的排除口径一致（第四轮评审低严重度附注）。
+            if !EnglishVoiceOption.available(for: accent).contains(where: { !$0.isNoveltyVoice && $0.identifier == selectedVoiceIdentifier }) {
                 selectedVoiceIdentifier = ""
             }
             applyLiveSettings(debounced: false)
@@ -153,9 +163,13 @@ struct ContentView: View {
                 seekTextReading(to: speech.currentSpokenWordIndex ?? 0)
             }
         }
+        .onChange(of: selectedWord?.id) { _, _ in
+            phonicsPlayer.stop()
+        }
         .onChange(of: usesTTSForAudio) { _ in
             commitAudioPlaybackRateInput()
             isAudioPlaybackRateFocused = false
+            phonicsPlayer.stop()
             audio.pause()
             speech.stop()
             pendingReadingWordIndex = 0
@@ -227,20 +241,7 @@ struct ContentView: View {
                 saveRecentArticle(text: text, position: index)
             }
         }
-        .onAppear {
-            let normalized = ReaderThemeMode.normalized(themeMode).rawValue
-            if normalized != themeMode {
-                themeMode = normalized
-            }
-            ReaderTheme.setMode(normalized)
-            loadRecentArticles()
-            speed = savedReadingSpeed
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !lastReadingArticleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            text = lastReadingArticleText
-            pendingReadingWordIndex = Double(lastReadingWordIndex)
-            isEditingText = false
-        }
+        .onAppear(perform: restoreReaderState)
         .alert(l10n.t("提示", "Notice"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -265,6 +266,7 @@ struct ContentView: View {
                             ForEach(recentArticles) { item in
                                 HStack(spacing: 12) {
                                     Button {
+                                        selectedWord = nil
                                         importedFileName = nil
                                         text = item.text
                                         pendingReadingWordIndex = Double(item.position)
@@ -369,6 +371,20 @@ struct ContentView: View {
         }
     }
 
+    private func restoreReaderState() {
+        let normalized = ReaderThemeMode.normalized(themeMode).rawValue
+        if normalized != themeMode {
+            themeMode = normalized
+        }
+        ReaderTheme.setMode(normalized)
+        loadRecentArticles()
+        speed = savedReadingSpeed
+        guard shouldRestoreRecentArticle else { return }
+        text = lastReadingArticleText
+        pendingReadingWordIndex = Double(lastReadingWordIndex)
+        isEditingText = false
+    }
+
     private var topBar: some View {
         HStack(spacing: 10) {
 #if os(macOS)
@@ -399,6 +415,7 @@ struct ContentView: View {
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } else {
                 Button {
+                    selectedWord = nil
                     isEditingText = true
                 } label: {
                     Image(systemName: "square.and.pencil")
@@ -1062,7 +1079,18 @@ struct ContentView: View {
                 }
             }
             .popover(item: wordSelectionBinding(for: id), arrowEdge: .bottom) { selection in
-                WordDetailView(word: selection.word, accent: accent) {
+                WordDetailView(
+                    word: selection.word,
+                    accent: accent,
+                    ownerID: selection.playbackOwnerID.uuidString,
+                    phonicsPlayer: phonicsPlayer,
+                    pauseExistingPlayback: pauseExistingPlaybackForPhonics,
+                    voiceIdentifier: selectedVoice
+                ) {
+                    phonicsPlayer.stop()
+                    if audio.isPlaying {
+                        audio.pause()
+                    }
                     speech.speakWord(selection.word, accent: accent, voiceIdentifier: selectedVoice, elevenLabsSettings: elevenLabsSettings, deepgramSettings: deepgramSettings)
                 }
             }
@@ -1071,6 +1099,7 @@ struct ContentView: View {
 
     /// 单击句首单词：从该句的第一个词开始（或跳转继续）朗读，并把进度条同步到句首。
     private func readSentenceFromStart(at wordIndex: Int) {
+        phonicsPlayer.stop()
         pendingReadingWordIndex = Double(wordIndex)
         if audio.hasAudio && !usesTTSForAudio {
             audio.seek(toWordAt: wordIndex)
@@ -1088,6 +1117,18 @@ struct ContentView: View {
                 }
             }
         )
+    }
+
+    /// 拼读开始前暂停现有朗读/音频：仅在正在朗读且未暂停时用 togglePause，保持阅读位置。
+    private func pauseExistingPlaybackForPhonics() {
+        if speech.isSpeaking && speech.isReadingArticle && !speech.isPaused {
+            speech.togglePause()
+        } else if speech.isSpeaking && !speech.isReadingArticle {
+            speech.stop()
+        }
+        if audio.isPlaying {
+            audio.pause()
+        }
     }
 
     private func updateReadingSentences(for sourceText: String) {
@@ -1192,6 +1233,7 @@ struct ContentView: View {
 
     private var capsulePlayButton: some View {
         Button {
+            phonicsPlayer.stop()
             if usesOriginalAudio {
                 audio.togglePlayback()
             } else if speech.isSpeaking {
@@ -1338,11 +1380,13 @@ struct ContentView: View {
         discardLoopSelection()
         audio.unload()
         speech.stop()
+        selectedWord = nil
         text = EnglishTextFormatter.formatArticle(pasted)
         isEditingText = false
     }
 
     private func togglePrimaryPlayback() {
+        phonicsPlayer.stop()
         if usesOriginalAudio {
             audio.togglePlayback()
         } else if speech.isSpeaking {
@@ -1603,6 +1647,7 @@ struct ContentView: View {
     }
 
     private func startTextReading() {
+        phonicsPlayer.stop()
         if pendingReadingWordIndex.rounded() > 0 {
             seekTextReading(to: Int(pendingReadingWordIndex.rounded()))
         } else {
@@ -1620,6 +1665,7 @@ struct ContentView: View {
     }
 
     private func seekTextReading(to wordIndex: Int) {
+        phonicsPlayer.stop()
         lastReadingWordIndex = wordIndex
         speech.seek(
             toWordAt: wordIndex,
@@ -1835,6 +1881,7 @@ struct ContentView: View {
                     shouldTranscribe: !usesLocalWhisper
                 )
                 speech.stop()
+                selectedWord = nil
                 if usesLocalWhisper {
                     audio.beginTranscription(status: l10n.t("正在使用本地高精度转写…", "Transcribing with high-accuracy local model…"))
                     let requestID = localWhisperRequestID
@@ -1864,6 +1911,7 @@ struct ContentView: View {
                 discardLoopSelection()
                 audio.unload()
                 speech.stop()
+                selectedWord = nil
                 isEditingText = false
             } else {
                 throw FileImportError.unsupportedFormat
@@ -2270,6 +2318,10 @@ private enum FileImportError: LocalizedError {
 private struct WordSelection: Identifiable {
     let id: String
     let word: String
+    /// Playback ownership is per popover presentation, not per token slot: reopening
+    /// the same token before its previous dismissal animation completes must not reuse
+    /// the old popover's ownership token.
+    let playbackOwnerID = UUID()
 }
 
 private struct ReadingSentence {

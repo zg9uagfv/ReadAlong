@@ -1,0 +1,9 @@
+/ə/	speech_frames=17311	peak=0.544	pcm_sha=db2e821e8c0d	anchor_sha=55dda510e161
+/əɹ/	speech_frames=13300	peak=0.629	pcm_sha=5597151733fd	anchor_sha=1ad686082391
+/ɚ/	speech_frames=17249	peak=0.544	pcm_sha=03d0dc7cd97b	anchor_sha=89811363c30e
+/ə/	speech_frames=17249	peak=0.544	pcm_sha=a53a6227eaad	anchor_sha=d66ee343a0d9
+/ɚ/	speech_frames=17312	peak=0.543	pcm_sha=c723ff9cce33	anchor_sha=5b3e8c9d2d36
+/ɾ/	speech_frames=8539	peak=0.173	pcm_sha=fdeb057b59c7	anchor_sha=ea690627865b
+/t̬/	speech_frames=977	peak=0.035	pcm_sha=6ae0c4d0d179	anchor_sha=305e16b9f9fb
+/ʔ/	speech_frames=0	peak=0.000	pcm_sha=e3b0c44298fc	anchor_sha=b91fb5ca6b76
+/ᵻ/	speech_frames=0	peak=0.000	pcm_sha=e3b0c44298fc	anchor_sha=c00234f98284

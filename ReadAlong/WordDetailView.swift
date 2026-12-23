@@ -27,6 +27,85 @@ struct WordDetailView: View {
         WordPhonicsCatalog.entry(word: word, accent: accent)
     }
 
+    /// 离线查词结果（评审 Act On 5）：以词为标签存储。读取时复核词键，
+    /// 词卡切换后旧任务的迟到结果因词键不符自然失效，不会覆盖新词；
+    /// 后台共享任务加载完成前为 nil，头部音标回退在线词典或占位文案。
+    private struct OfflineLookupResult {
+        let word: String
+        let pronunciation: OfflinePronunciationDictionary.Pronunciation?
+    }
+
+    @State private var offlineLookup: OfflineLookupResult?
+
+    /// 离线查词任务 id（复审第二轮）：词 + 口音。切换口音即重启任务——
+    /// 美式重新加载，英式直接清空；结果端词键守卫不变。
+    private var offlineLookupID: String { "\(accent.rawValue):\(word)" }
+
+    private var offlinePronunciation: OfflinePronunciationDictionary.Pronunciation? {
+        guard let offlineLookup, offlineLookup.word == word else { return nil }
+        return offlineLookup.pronunciation
+    }
+
+    private var offlinePhonicsEntry: PhonicsEntry? {
+        guard accent == .american,
+              phonicsEntry == nil,
+              let pronunciation = offlinePronunciation,
+              let phones = IPAPhonemeTokenizer.tokenize(pronunciation.ipa) else {
+            return nil
+        }
+        // Apple 合成口径映射（评审 Act On 2）：展示 IPA 保持原样；任一符号
+        // 无法可闻合成（ʔ/ᵻ 类）时整词条 fail-closed，不产生静音芯片。
+        var synthesizedPhones: [String] = []
+        synthesizedPhones.reserveCapacity(phones.count)
+        for phone in phones {
+            guard let mapped = AppleSpeechIPAMapping.normalizedToken(phone) else { return nil }
+            synthesizedPhones.append(mapped)
+        }
+        let ipa = "/\(pronunciation.ipa)/"
+        let segments = phones.enumerated().map { index, phone in
+            let segmentIPA = "/\(phone)/"
+            return PhonicsSegment(
+                id: "en-US:\(word.lowercased()):\(index)",
+                spelling: "",
+                ipa: segmentIPA,
+                synthesisIPA: "/\(synthesizedPhones[index])/",
+                ruleIDs: [],
+                audioResourceName: PhonicademyAudioCatalog.resourceName(forIPA: segmentIPA))
+        }
+        return PhonicsEntry(
+            word: word,
+            accent: .american,
+            wholeWordIPA: ipa,
+            wholeWordSynthesisIPA: "/\(AppleSpeechIPAMapping.normalizedWholeWord(pronunciation.ipa))/",
+            segments: segments,
+            ruleIDs: [])
+    }
+
+    private var activePhonicsEntry: PhonicsEntry? {
+        phonicsEntry ?? offlinePhonicsEntry
+    }
+
+    private var offlinePhonetic: String? {
+        guard accent == .american,
+              let pronunciation = offlinePronunciation else {
+            return nil
+        }
+        return "/\(pronunciation.ipa)/"
+    }
+
+    private func displayedPhonetic(online: String?) -> String {
+        if let curatedIPA = phonicsEntry?.wholeWordIPA {
+            return curatedIPA
+        }
+        if let offlinePhonetic {
+            return offlinePhonetic
+        }
+        if let online, !online.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return online
+        }
+        return l10n.t("朗文未提供音标", "Phonetic unavailable")
+    }
+
     private var usedPhonicsRules: [PhonicsRule] {
         WordPhonicsCatalog.rules(for: word)
     }
@@ -80,6 +159,23 @@ struct WordDetailView: View {
                 }
             }
         }
+        .task(id: offlineLookupID) {
+            // 离线美式音标：共享后台任务加载（28.97 MB JSON 在非主线程解码，
+            // 评审 Act On 5）。结果以词为标签写回；读取端复核词键，词卡切换
+            // 后旧结果自然失效。加载完成前 UI 以 nil 优雅占位。
+            // 复审第二轮：任务 id 含口音，英式模式完全不查询美式词典——
+            // 此前硬编码 isAmerican: true 导致英式下单击任何词也触发 28.97 MB
+            // 后台解码（UI 有口音守卫不泄漏结果，但徒增 CPU/内存占用）。
+            guard accent == .american else {
+                offlineLookup = nil
+                return
+            }
+            let pronunciation = await OfflinePronunciationDictionary.lookupBundled(
+                word, isAmerican: true)
+            guard !Task.isCancelled else { return }
+            offlineLookup = OfflineLookupResult(
+                word: word, pronunciation: pronunciation)
+        }
     }
 
     // MARK: 卡片内容
@@ -88,12 +184,12 @@ struct WordDetailView: View {
     private var cardContent: some View {
         if let definition {
             definitionContent(definition)
-        } else if let entry = phonicsEntry {
-            // 词典加载或失败期间，拼读仍可用。
+        } else if phonicsEntry != nil || offlinePhonetic != nil {
+            // 词典加载或失败期间，本地拼读资料和离线音标仍可用。
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    wordHeader(titleWord: word, phonetic: nil, entry: entry)
-                    if isPhonicsExpanded {
+                    wordHeader(titleWord: word, phonetic: displayedPhonetic(online: nil), entry: activePhonicsEntry)
+                    if isPhonicsExpanded, let entry = activePhonicsEntry {
                         phonicsSection(entry)
                     }
                     dictionaryStatus
@@ -125,8 +221,11 @@ struct WordDetailView: View {
     private func definitionContent(_ definition: WordDefinition) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                wordHeader(titleWord: definition.word, phonetic: definition.phonetic, entry: phonicsEntry)
-                if isPhonicsExpanded, let entry = phonicsEntry {
+                wordHeader(
+                    titleWord: definition.word,
+                    phonetic: displayedPhonetic(online: definition.phonetic),
+                    entry: activePhonicsEntry)
+                if isPhonicsExpanded, let entry = activePhonicsEntry {
                     phonicsSection(entry)
                 }
                 sectionTitle(l10n.t("英英释义", "English Definitions"))
@@ -155,6 +254,7 @@ struct WordDetailView: View {
                     .foregroundStyle(isWholeWordActive ? ReaderTheme.primary : ReaderTheme.canvasText)
                 if let phonetic {
                     Text(phonetic).font(.title3).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
@@ -232,18 +332,20 @@ struct WordDetailView: View {
                     )
                 }
             }
-            Button {
-                phonicsPlayer.stop()
-                playingSampleWord = nil
-                isShowingPhonicsRules = true
-                showsAllPhonicsRules = false
-            } label: {
-                Text(l10n.t("查看规则", "View rules"))
-                    .font(.footnote)
-                    .underline()
-                    .foregroundStyle(ReaderTheme.primary)
+            if !entry.ruleIDs.isEmpty {
+                Button {
+                    phonicsPlayer.stop()
+                    playingSampleWord = nil
+                    isShowingPhonicsRules = true
+                    showsAllPhonicsRules = false
+                } label: {
+                    Text(l10n.t("查看规则", "View rules"))
+                        .font(.footnote)
+                        .underline()
+                        .foregroundStyle(ReaderTheme.primary)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             if let errorMessage = phonicsPlayer.errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
@@ -261,8 +363,10 @@ struct WordDetailView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Text(spelling)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                if !spelling.isEmpty {
+                    Text(spelling)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
                 Text(ipa)
                     .font(.system(size: 13))
                     .foregroundStyle(isActive ? ReaderTheme.primary : .secondary)

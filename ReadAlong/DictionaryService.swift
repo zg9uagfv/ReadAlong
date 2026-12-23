@@ -2,7 +2,7 @@ import Foundation
 
 struct WordDefinition {
     let word: String
-    let phonetic: String
+    let phonetic: String?
     let meanings: [Meaning]
     var chineseDefinition: String
     let sourceName: String
@@ -90,7 +90,7 @@ actor DictionaryService {
         let phonetic = matches(#"class\s*=\s*[\"'][^\"']*\bPRON\b[^\"']*[\"'][^>]*>(.*?)</span>"#, in: html)
             .map(cleanHTML)
             .first
-            .map { "/\($0)/" } ?? L10n.t("朗文未提供音标", "Phonetic unavailable")
+            .map { "/\($0)/" }
         let partOfSpeech = matches(#"class\s*=\s*[\"'][^\"']*\bPOS\b[^\"']*[\"'][^>]*>(.*?)</span>"#, in: html)
             .map(cleanHTML)
             .first ?? "definition"
@@ -115,7 +115,7 @@ actor DictionaryService {
         guard !snippets.isEmpty else { throw DictionaryError.notFound }
         return WordDefinition(
             word: word,
-            phonetic: L10n.t("Bing 搜索未提供音标", "Phonetic unavailable"),
+            phonetic: nil,
             meanings: [
                 WordDefinition.Meaning(
                     partOfSpeech: L10n.t("Bing 搜索结果", "Bing Search Results"),

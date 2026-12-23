@@ -464,6 +464,20 @@ struct PreferencesView: View {
                 }
                 .padding(.vertical, 4)
             }
+
+            Section(l10n.t("词典数据与许可", "Dictionary data and license")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(l10n.t(
+                        "离线美式音标来自 Open English Pronouncing Dictionary（OpenEPD），固定版本 f701f62f。数据按 CC BY-SA 4.0 提供。上游数据包括 Misaki（Apache 2.0）、CMUdict（BSD 风格许可）、WikiPron（含 Wiktionary 的 CC BY-SA 数据）和 wordfreq（MIT）。ReadAlong 随附的 OpenEPD 数据文件未修改；其中 read、beautiful、playground、uncomfortable 四个词在应用层使用经剑桥美式词典人工校对的发音覆盖，属应用层覆盖，不修改数据文件。",
+                        "Offline US pronunciations are from the Open English Pronouncing Dictionary (OpenEPD), pinned at f701f62f. The dataset is provided under CC BY-SA 4.0. Upstream sources include Misaki (Apache 2.0), CMUdict (BSD-style), WikiPron (including CC BY-SA Wiktionary data), and wordfreq (MIT). The OpenEPD data file bundled with ReadAlong is unmodified; for four words (read, beautiful, playground, uncomfortable) the app applies a human-checked override verified against the Cambridge US dictionary — an app-level override that does not modify the dataset."
+                    ))
+                    Link("OpenEPD", destination: URL(string: "https://github.com/JackDanger/open-english-pronouncing-dictionary")!)
+                    Link("CC BY-SA 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
+                    Text("Phonics sounds: Phonicademy (phonicademy.com)")
+                    Link("Phonicademy audio license", destination: URL(string: "https://phonicademy.com/audio-license")!)
+                }
+                .font(.footnote)
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)

@@ -35,17 +35,34 @@ struct PhonicsSegment: Identifiable, Hashable {
     /// 供系统语音合成的音标（Apple 音素解析口径），可能与展示音标不同。
     let synthesisIPA: String
     let ruleIDs: [String]
+    let audioResourceName: String?
+
+    init(
+        id: String,
+        spelling: String,
+        ipa: String,
+        synthesisIPA: String,
+        ruleIDs: [String],
+        audioResourceName: String? = nil
+    ) {
+        self.id = id
+        self.spelling = spelling
+        self.ipa = ipa
+        self.synthesisIPA = synthesisIPA
+        self.ruleIDs = ruleIDs
+        self.audioResourceName = audioResourceName
+    }
 
     var accessibilityLabel: String {
-        "\(spelling) \(ipa)"
+        spelling.isEmpty ? ipa : "\(spelling) \(ipa)"
     }
 }
 
 // MARK: - 拼读词条
 
-/// 某个标准词在某个口音下的校对词条：整词音标、有序拆音段与规则引用。
-/// 发音由系统语音合成按音标注解实时生成，词条不引用本地录音文件。
-/// 展示音标与合成音标分开记录：展示口径保持不变，合成口径按 Apple 音素解析需要映射。
+/// 一个词在某个口音下的整词音标、有序拆音段与规则引用。
+/// 每段可带精确 IPA 对应的本地录音；没有录音时按合成音标请求系统发音。
+/// 展示 IPA 与系统语音解析 IPA 分开记录。
 struct PhonicsEntry: Identifiable, Hashable {
     let word: String
     let accent: EnglishAccent
@@ -241,7 +258,13 @@ enum WordPhonicsCatalog {
                 synthesisIPA: accent == .american
                     ? (segment.synthesisIPAUS ?? segment.ipaUS)
                     : segment.ipaUK,
-                ruleIDs: segment.ruleIDs)
+                ruleIDs: segment.ruleIDs,
+                audioResourceName: accent == .american
+                    ? (PhonicademyAudioCatalog.resourceName(forIPA: segment.ipaUS)
+                       ?? segment.synthesisIPAUS.flatMap {
+                           PhonicademyAudioCatalog.resourceName(forIPA: $0)
+                       })
+                    : nil)
         }
 
         return PhonicsEntry(
@@ -267,7 +290,7 @@ private enum PhonicsPlaybackStep: Equatable {
 private let phonicsSpeechRate = AVSpeechUtteranceDefaultSpeechRate * 0.8
 
 /// 拼读播放器：单独管理当前播放请求、段号及高亮。
-/// 播放器自持一个 AVSpeechSynthesizer，按音标注解实时合成，不依赖本地录音；
+/// 它按段播放本地录音或 AVSpeechSynthesizer 的精确 IPA 合成；
 /// 与阅读朗读的互斥沿用现有播放协调入口。
 /// 声音按「选定声音 → 语言系统默认声音 → 非新奇排序首选」逐层校验口音语言后选取，不跨口音回退。
 /// 高亮只在 didStart 后设置，当前段结束时立即清除；停止或新请求先使旧 utterance 失效，
@@ -295,6 +318,7 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
     private(set) var playbackOwnerID: String?
 
     private let synthesizer = AVSpeechSynthesizer()
+    private var currentAudioPlayer: AVAudioPlayer?
     /// 回调线程过期闸门：didStart 在回调线程同步停止过期 utterance，阻止合成器
     /// 把后续排队段提交到内部流水线。冲刷确认与重入队由终态回调按「didStart
     /// 是否到达 + 入队后确有冲刷停止 + 未重试过」判定（见 handleDidStart 文档
@@ -367,16 +391,10 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
     ) {
         cancelCurrent()
         errorMessage = nil
-        // 口音语音缺失时保留错误状态；不降级为拼读字母名或其他口音。
-        guard let voice = Self.voice(for: entry.accent, selectedVoiceIdentifier: voiceIdentifier) else {
-            fail(message: L10n.t(
-                "当前口音没有可用的系统语音，无法播放拼读。",
-                "No system voice is available for the current accent; phonics playback is unavailable."
-            ))
-            return
-        }
+        // 语音可能为 nil：纯本地录音段不依赖系统语音即可播放（评审 Consider 3）；
+        // 仅在真正进入合成路径时报错，不降级为拼读字母名或其他口音。
         currentEntry = entry
-        currentVoice = voice
+        currentVoice = Self.voice(for: entry.accent, selectedVoiceIdentifier: voiceIdentifier)
         self.steps = steps
         phase = 0
         playbackOwnerID = ownerID
@@ -421,9 +439,27 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
     /// 全新段（起始段、段推进）以默认 false 重置重试标记。
     private func playPhase(isRetry: Bool = false) {
         guard let entry = currentEntry,
-              steps.indices.contains(phase),
-              let utterance = makeUtterance(for: steps[phase], in: entry)
+              steps.indices.contains(phase)
         else {
+            fail()
+            return
+        }
+        let step = steps[phase]
+        if case .segment(let index) = step,
+           entry.segments.indices.contains(index),
+           let resourceName = entry.segments[index].audioResourceName {
+            playRecordedSegment(resourceName, step: step)
+            return
+        }
+        guard currentVoice != nil else {
+            // 合成路径必须有与口音一致的系统语音；录音段已在上方提前返回。
+            fail(message: L10n.t(
+                "当前口音没有可用的系统语音，无法播放拼读。",
+                "No system voice is available for the current accent; phonics playback is unavailable."
+            ))
+            return
+        }
+        guard let utterance = makeUtterance(for: step, in: entry) else {
             fail()
             return
         }
@@ -433,9 +469,59 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
         if !isRetry {
             currentUtteranceRetried = false
         }
-        currentStep = steps[phase]
+        currentStep = step
         updateUtteranceGate()
         synthesizer.speak(utterance)
+    }
+
+    private func playRecordedSegment(_ resourceName: String, step: PhonicsPlaybackStep) {
+        guard let url = Bundle.main.url(
+            forResource: resourceName,
+            withExtension: "wav",
+            subdirectory: "PhonicsAudio"
+        ) else {
+            fail()
+            return
+        }
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            currentAudioPlayer = player
+            currentUtterance = nil
+            currentUtteranceStarted = false
+            currentStep = step
+            updateUtteranceGate()
+            guard player.prepareToPlay(), player.play() else {
+                fail()
+                return
+            }
+            activeState = state(for: step)
+        } catch {
+            fail()
+        }
+    }
+
+    /// AVAudioPlayer 终态回调的主线程处理器（回调桥接见下方
+    /// `AVAudioPlayerDelegate` 扩展的 nonisolated 说明，评审 Consider 3）。
+    private func handleAudioPlayerDidFinish(_ player: AVAudioPlayer, successfully flag: Bool) {
+        guard player === currentAudioPlayer else { return }
+        currentAudioPlayer = nil
+        guard flag else {
+            fail()
+            return
+        }
+        activeState = nil
+        phase += 1
+        if steps.indices.contains(phase) {
+            playPhase()
+        } else {
+            finish()
+        }
+    }
+
+    private func handleAudioPlayerDecodeError(_ player: AVAudioPlayer) {
+        guard player === currentAudioPlayer else { return }
+        fail()
     }
 
     /// 整段文字附带音标注解，系统按音标发音，避免拼读字母名。
@@ -445,7 +531,9 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
         let ipa: String
         switch step {
         case .segment(let index) where entry.segments.indices.contains(index):
-            text = entry.segments[index].spelling
+            text = IPAPhonemeTokenizer.synthesisText(
+                spelling: entry.segments[index].spelling,
+                ipa: entry.segments[index].ipa)
             ipa = entry.segments[index].synthesisIPA
         case .wholeWord:
             text = entry.word
@@ -546,6 +634,8 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
     }
 
     private func finish() {
+        currentAudioPlayer?.stop()
+        currentAudioPlayer = nil
         currentUtterance = nil
         currentUtteranceStarted = false
         currentStep = nil
@@ -578,6 +668,36 @@ final class WordPhonicsPlayer: NSObject, ObservableObject {
     private func fail(message: String? = nil) {
         cancelCurrent()
         errorMessage = message ?? L10n.t("拼读音频播放失败", "Phonics audio playback failed")
+    }
+}
+
+/// AVAudioPlayer 跨线程回调盒：与 `SendableUtteranceBox`（SpeechController.swift）
+/// 同一安全依据——播放器保证回调生命周期覆盖其 delegate 回调；本盒只携带对象
+/// 引用跨线程，主线程仅做身份比较（`===`），不并发访问播放器可变内部字段。
+final class SendableAudioPlayerBox: @unchecked Sendable {
+    let player: AVAudioPlayer
+    init(_ player: AVAudioPlayer) {
+        self.player = player
+    }
+}
+
+extension WordPhonicsPlayer: AVAudioPlayerDelegate {
+    /// AVAudioPlayer 回调可能在非主线程到达。与 `AVSpeechSynthesizerDelegate`
+    /// 保持同一桥接模式（评审 Consider 3）：`nonisolated` 接收 + 主队列投递，
+    /// @MainActor 状态只在主线程读写；SWIFT_VERSION 5 下可编过，升级 Swift 6
+    /// 严格并发时不再要求协议符合方整体隔离。
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let box = SendableAudioPlayerBox(player)
+        DispatchQueue.main.async {
+            self.handleAudioPlayerDidFinish(box.player, successfully: flag)
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        let box = SendableAudioPlayerBox(player)
+        DispatchQueue.main.async {
+            self.handleAudioPlayerDecodeError(box.player)
+        }
     }
 }
 

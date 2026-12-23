@@ -22,6 +22,10 @@
 		A1000000000000000000000E /* Models in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* Models */; };
 		A1000000000000000000000F /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* Localization.swift */; };
 		A10000000000000000000010 /* WordPhonics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* WordPhonics.swift */; };
+		A10000000000000000000011 /* OfflinePronunciationDictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* OfflinePronunciationDictionary.swift */; };
+		A10000000000000000000012 /* openepd.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* openepd.json */; };
+		A10000000000000000000013 /* OfflineIPAPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* OfflineIPAPlayback.swift */; };
+		A10000000000000000000014 /* PhonicsAudio in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* PhonicsAudio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +45,10 @@
 		A2000000000000000000000E /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
 		A2000000000000000000000F /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		A20000000000000000000010 /* WordPhonics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordPhonics.swift; sourceTree = "<group>"; };
+		A20000000000000000000011 /* OfflinePronunciationDictionary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePronunciationDictionary.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* openepd.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = openepd.json; sourceTree = "<group>"; };
+		A20000000000000000000013 /* OfflineIPAPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineIPAPlayback.swift; sourceTree = "<group>"; };
+		A20000000000000000000014 /* PhonicsAudio */ = {isa = PBXFileReference; lastKnownFileType = folder; path = PhonicsAudio; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -79,6 +87,10 @@
 				A2000000000000000000000E /* Models */,
 				A2000000000000000000000F /* Localization.swift */,
 				A20000000000000000000010 /* WordPhonics.swift */,
+				A20000000000000000000011 /* OfflinePronunciationDictionary.swift */,
+				A20000000000000000000012 /* openepd.json */,
+				A20000000000000000000013 /* OfflineIPAPlayback.swift */,
+				A20000000000000000000014 /* PhonicsAudio */,
 			);
 			path = ReadAlong;
 			sourceTree = "<group>";
@@ -140,6 +152,8 @@
 			files = (
 				A10000000000000000000004 /* Assets.xcassets in Resources */,
 				A1000000000000000000000E /* Models in Resources */,
+				A10000000000000000000012 /* openepd.json in Resources */,
+				A10000000000000000000014 /* PhonicsAudio in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,6 +177,8 @@
 				A1000000000000000000000C /* ElevenLabsSpeech.swift in Sources */,
 				A1000000000000000000000F /* Localization.swift in Sources */,
 				A10000000000000000000010 /* WordPhonics.swift in Sources */,
+				A10000000000000000000011 /* OfflinePronunciationDictionary.swift in Sources */,
+				A10000000000000000000013 /* OfflineIPAPlayback.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

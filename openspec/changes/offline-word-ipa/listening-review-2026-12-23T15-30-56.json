@@ -1,0 +1,483 @@
+{
+  "exportedAt": "2026-12-23T15:30:56.424Z",
+  "tool": "readalong-ipa-listening-webui",
+  "checklist": "ReadAlong/openspec/changes/offline-word-ipa/listening-checklist.md",
+  "audioSource": "/private/tmp/readalong-ipa-final-derived/sym/Debug/ReadAlong.app/Contents/Resources/PhonicsAudio",
+  "browserPlaybackNote": "浏览器播放仅用于音频评审；最终验收以应用内实测为准。",
+  "progress": {
+    "recordings": {
+      "total": 44,
+      "marked": 44,
+      "ok": 43,
+      "issue": 0,
+      "unsure": 1
+    },
+    "words": {
+      "total": 13,
+      "marked": 13,
+      "ok": 13,
+      "issue": 0,
+      "unsure": 0
+    }
+  },
+  "recordings": [
+    {
+      "file": "s.wav",
+      "grapheme": "s",
+      "ipa": "/s/",
+      "keyword": "sun",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "a.wav",
+      "grapheme": "a",
+      "ipa": "/æ/",
+      "keyword": "ant",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "t.wav",
+      "grapheme": "t",
+      "ipa": "/t/",
+      "keyword": "tap",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "p.wav",
+      "grapheme": "p",
+      "ipa": "/p/",
+      "keyword": "pan",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "i.wav",
+      "grapheme": "i",
+      "ipa": "/ɪ/",
+      "keyword": "ink",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "n.wav",
+      "grapheme": "n",
+      "ipa": "/n/",
+      "keyword": "net",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "m.wav",
+      "grapheme": "m",
+      "ipa": "/m/",
+      "keyword": "map",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "d.wav",
+      "grapheme": "d",
+      "ipa": "/d/",
+      "keyword": "dog",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "g.wav",
+      "grapheme": "g",
+      "ipa": "/g/",
+      "keyword": "goat",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "o.wav",
+      "grapheme": "o",
+      "ipa": "/ɑ/",
+      "keyword": "octopus",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "c.wav",
+      "grapheme": "c",
+      "ipa": "/k/",
+      "keyword": "cat",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "e.wav",
+      "grapheme": "e",
+      "ipa": "/ɛ/",
+      "keyword": "egg",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "u.wav",
+      "grapheme": "u",
+      "ipa": "/ʌ/",
+      "keyword": "up",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "r.wav",
+      "grapheme": "r",
+      "ipa": "/r/",
+      "keyword": "run",
+      "status": "unsure",
+      "note": ""
+    },
+    {
+      "file": "h.wav",
+      "grapheme": "h",
+      "ipa": "/h/",
+      "keyword": "hat",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "b.wav",
+      "grapheme": "b",
+      "ipa": "/b/",
+      "keyword": "bat",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "f.wav",
+      "grapheme": "f",
+      "ipa": "/f/",
+      "keyword": "fan",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "l.wav",
+      "grapheme": "l",
+      "ipa": "/l/",
+      "keyword": "lip",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "j.wav",
+      "grapheme": "j",
+      "ipa": "/dʒ/",
+      "keyword": "jam",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "v.wav",
+      "grapheme": "v",
+      "ipa": "/v/",
+      "keyword": "van",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "w.wav",
+      "grapheme": "w",
+      "ipa": "/w/",
+      "keyword": "wet",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "y.wav",
+      "grapheme": "y",
+      "ipa": "/j/",
+      "keyword": "yes",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "z.wav",
+      "grapheme": "z",
+      "ipa": "/z/",
+      "keyword": "zip",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ch.wav",
+      "grapheme": "ch",
+      "ipa": "/tʃ/",
+      "keyword": "chin",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "sh.wav",
+      "grapheme": "sh",
+      "ipa": "/ʃ/",
+      "keyword": "ship",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "th.wav",
+      "grapheme": "th",
+      "ipa": "/θ/",
+      "keyword": "thin",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "th-voiced.wav",
+      "grapheme": "th",
+      "ipa": "/ð/",
+      "keyword": "feather",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ng.wav",
+      "grapheme": "ng",
+      "ipa": "/ŋ/",
+      "keyword": "ring",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ai.wav",
+      "grapheme": "ai",
+      "ipa": "/eɪ/",
+      "keyword": "rain",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ee.wav",
+      "grapheme": "ee",
+      "ipa": "/i/",
+      "keyword": "tree",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "igh.wav",
+      "grapheme": "igh",
+      "ipa": "/aɪ/",
+      "keyword": "light",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "oa.wav",
+      "grapheme": "oa",
+      "ipa": "/oʊ/",
+      "keyword": "boat",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "oo.wav",
+      "grapheme": "oo",
+      "ipa": "/u/",
+      "keyword": "moon",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "oo-book.wav",
+      "grapheme": "oo",
+      "ipa": "/ʊ/",
+      "keyword": "book",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ar.wav",
+      "grapheme": "ar",
+      "ipa": "/ɑr/",
+      "keyword": "car",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "or.wav",
+      "grapheme": "or",
+      "ipa": "/ɔr/",
+      "keyword": "fork",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ur.wav",
+      "grapheme": "ur",
+      "ipa": "/ɝ/",
+      "keyword": "burn",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ow.wav",
+      "grapheme": "ow",
+      "ipa": "/aʊ/",
+      "keyword": "cow",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "oi.wav",
+      "grapheme": "oi",
+      "ipa": "/ɔɪ/",
+      "keyword": "coin",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "aw.wav",
+      "grapheme": "aw",
+      "ipa": "/ɔ/",
+      "keyword": "paw",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ear.wav",
+      "grapheme": "ear",
+      "ipa": "/ɪr/",
+      "keyword": "hear",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "air.wav",
+      "grapheme": "air",
+      "ipa": "/ɛr/",
+      "keyword": "hair",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "ure.wav",
+      "grapheme": "ure",
+      "ipa": "/jʊr/",
+      "keyword": "pure",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "file": "zh.wav",
+      "grapheme": "zh",
+      "ipa": "/ʒ/",
+      "keyword": "treasure",
+      "status": "ok",
+      "note": ""
+    }
+  ],
+  "words": [
+    {
+      "word": "pin",
+      "kind": "curated",
+      "ipaSource": "WordPhonicsCatalog",
+      "wholeIPA": "/pɪn/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "read",
+      "kind": "override",
+      "ipaSource": "cambridge-us-checked",
+      "wholeIPA": "/ɹˈiːd/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "listen",
+      "kind": "openepd",
+      "ipaSource": "misaki_gold",
+      "wholeIPA": "/lˈɪsən/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "chair",
+      "kind": "curated",
+      "ipaSource": "WordPhonicsCatalog",
+      "wholeIPA": "/tʃer/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "shop",
+      "kind": "curated",
+      "ipaSource": "WordPhonicsCatalog",
+      "wholeIPA": "/ʃɑːp/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "church",
+      "kind": "curated",
+      "ipaSource": "WordPhonicsCatalog",
+      "wholeIPA": "/tʃɝtʃ/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "she",
+      "kind": "curated",
+      "ipaSource": "WordPhonicsCatalog",
+      "wholeIPA": "/ʃiː/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "beautiful",
+      "kind": "override",
+      "ipaSource": "cambridge-us-checked",
+      "wholeIPA": "/ˈbjuːt̬əfəl/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "uncomfortable",
+      "kind": "override",
+      "ipaSource": "cambridge-us-checked",
+      "wholeIPA": "/ʌnˈkʌmfɚt̬əbəl/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "stinky",
+      "kind": "openepd",
+      "ipaSource": "misaki_gold",
+      "wholeIPA": "/stˈɪŋki/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "dig",
+      "kind": "openepd",
+      "ipaSource": "misaki_gold",
+      "wholeIPA": "/dˈɪɡ/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "playground",
+      "kind": "override",
+      "ipaSource": "cambridge-us-checked",
+      "wholeIPA": "/ˈpleɪɡɹaʊnd/",
+      "status": "ok",
+      "note": ""
+    },
+    {
+      "word": "traditionally",
+      "kind": "openepd",
+      "ipaSource": "misaki_gold",
+      "wholeIPA": "/tɹədˈɪʃənəli/",
+      "status": "ok",
+      "note": ""
+    }
+  ]
+}
